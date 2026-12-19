@@ -2634,6 +2634,16 @@ public final class Headless: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Tells every watcher one line, in order with the tab lists: the chat page pushes it (`agent_home_said`,
+    /// `agent_home_asked`).
+    public func announce(_ object: [String: Any]) {
+        let line = Self.line(object)
+        notices.async { [self] in
+            lock.lock(); let list = watchers; lock.unlock()
+            for watcher in list { watcher.send(line) }
+        }
+    }
+
     /// A line as a client reads it.
     static func line(_ object: [String: Any]) -> Data {
         (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{}".utf8)

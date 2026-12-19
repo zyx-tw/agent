@@ -102,7 +102,7 @@ func object(_ response: TestResponse) -> [String: Any] {
 }
 
 func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws -> HTTPFields {
-    let code = try await store.newCode()
+    let code = await store.newCode()
     let response = try await client.execute(uri: "/api/sign-in", method: .post, headers: origin, body: body(["code": code]))
     #expect(response.status == .ok)
     let cookie = response.headers[.setCookie]!
@@ -119,6 +119,8 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
             let page = try await client.execute(uri: "/", method: .get)
             #expect(page.status == .ok)
             #expect(page.headers[.init("Content-Security-Policy")!]?.contains("default-src 'self'") == true)
+            let manifest = object(try await client.execute(uri: "/manifest.webmanifest", method: .get))
+            #expect(manifest["name"] as? String == "Mochi")
             #expect(try await client.execute(uri: "/api/chat", method: .get).status == .unauthorized)
             #expect(try await client.execute(uri: "/api/events", method: .get).status == .unauthorized)
             #expect(try await client.execute(uri: "/api/messages", method: .post, headers: origin,
@@ -130,7 +132,7 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
     @Test func aCodeWorksOnceAndFiveWrongOnesEndIt() async throws {
         let f = try Fixture()
         try await f.app.test(.router) { client in
-            let code = try await f.store.newCode()
+            let code = await f.store.newCode()
             for _ in 0..<5 {
                 let wrong = try await client.execute(uri: "/api/sign-in", method: .post, headers: origin, body: body(["code": "AAAA-AAAA"]))
                 #expect(wrong.status == .unauthorized)
@@ -138,7 +140,7 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
             let late = try await client.execute(uri: "/api/sign-in", method: .post, headers: origin, body: body(["code": code]))
             #expect(late.status == .unauthorized)
 
-            let fresh = try await f.store.newCode()
+            let fresh = await f.store.newCode()
             let typed = fresh.lowercased().replacingOccurrences(of: "-", with: " ")
             #expect(try await client.execute(uri: "/api/sign-in", method: .post, headers: origin, body: body(["code": typed])).status == .ok)
             #expect(try await client.execute(uri: "/api/sign-in", method: .post, headers: origin, body: body(["code": fresh])).status == .unauthorized)
@@ -281,7 +283,7 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
     @Test func aSessionEndsAfter30QuietDays() async throws {
         let clock = Clock()
         let store = try Store(folder: FileManager.default.temporaryDirectory.appendingPathComponent("web-\(UUID().uuidString)")) { clock.now }
-        let code = try await store.newCode()
+        let code = await store.newCode()
         let token = try await store.signIn(code: code)!
         #expect(await store.owner(token))
         clock.now += 29 * 24 * 3600
@@ -296,21 +298,16 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
     @Test func aCodeExpires() async throws {
         let clock = Clock()
         let store = try Store(folder: FileManager.default.temporaryDirectory.appendingPathComponent("web-\(UUID().uuidString)")) { clock.now }
-        let code = try await store.newCode()
+        let code = await store.newCode()
         clock.now += 11 * 60
         #expect(try await store.signIn(code: code) == nil)
     }
 
-    @Test func watchPushesTurnsAndNewQuestions() {
-        let watch = Watch()
-        watch.follow(home: "h")
-        #expect(watch.push(for: ["type": "agent_home_said", "text": "All done."], name: "Mochi") == "All done.")
-        #expect(watch.push(for: ["type": "agent_home_said", "text": "  "], name: "Mochi") == nil)
-        let waiting: [String: Any] = ["type": "agent_tabs", "tabs": [["id": "t", "waiting": true], ["id": "h", "waiting": true]]]
-        #expect(watch.push(for: waiting, name: "Mochi") == "Mochi has a question for you.")
-        #expect(watch.push(for: waiting, name: "Mochi") == nil)
-        #expect(watch.push(for: ["type": "agent_tabs", "tabs": [["id": "h", "waiting": false]]], name: "Mochi") == nil)
-        #expect(watch.push(for: waiting, name: "Mochi") != nil)
+    @Test func watchPushesTurnsAndQuestions() {
+        #expect(Watch.push(for: ["type": "agent_home_said", "text": "All done."]) == "All done.")
+        #expect(Watch.push(for: ["type": "agent_home_asked", "text": "Which color?"]) == "Which color?")
+        #expect(Watch.push(for: ["type": "agent_home_said", "text": "  "]) == nil)
+        #expect(Watch.push(for: ["type": "agent_tabs", "tabs": []]) == nil)
     }
 
     @Test func excerptIsPlain() {

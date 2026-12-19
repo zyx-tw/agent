@@ -32,6 +32,21 @@ public enum Server {
             (MediaType(from: "text/css")!, [.noCache]),
         ]), searchForIndexHtml: true))
 
+        // The Home Screen icon carries the agent's name.
+        router.get("manifest.webmanifest") { _, _ -> Response in
+            let manifest: [String: Any] = [
+                "name": settings.name, "short_name": settings.name, "start_url": "/", "scope": "/", "display": "standalone",
+                "background_color": "#f7f6f3", "theme_color": "#f7f6f3",
+                "icons": [
+                    ["src": "/icon-192.png", "sizes": "192x192", "type": "image/png"],
+                    ["src": "/icon-512.png", "sizes": "512x512", "type": "image/png"],
+                ],
+            ]
+            var response = reply(200, manifest)
+            response.headers[.contentType] = "application/manifest+json"
+            return response
+        }
+
         let api = router.group("api")
 
         api.post("sign-in") { request, _ -> Response in

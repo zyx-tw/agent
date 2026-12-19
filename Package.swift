@@ -29,7 +29,7 @@ let package = Package(
             .product(name: "Crypto", package: "swift-crypto"),
         ]),
         .executableTarget(name: "agent-web", dependencies: [
-            "AgentWeb", "AgentKit",
+            "AgentWeb", "AgentKit", "AgentHost",
             .product(name: "Hummingbird", package: "hummingbird"),
         ]),
         .testTarget(name: "AgentWebTests", dependencies: [
