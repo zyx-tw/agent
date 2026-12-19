@@ -54,10 +54,9 @@ body { font-family: var(--font-maple-mono); background: var(--background); color
   padding: 8px 0 16px;
 }
 
-#messages .empty { margin: 30vh 0 0; }
+#messages [data-slot="empty-state"] { margin-top: 30vh; padding-top: 0; }
 #messages .pending [data-slot="bubble"] { opacity: .6; }
 #messages .failed { cursor: pointer; }
-#messages .problem { margin: 0; }
 
 #dock { flex: none; padding-top: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .keyboard #dock { padding-bottom: 8px; }
