@@ -342,6 +342,10 @@ $("compose").addEventListener("submit", (event) => {
   send(text);
 });
 
+// Tapping send keeps the keyboard up, as a phone's own chat does.
+$("send").addEventListener("mousedown", (event) => event.preventDefault());
+$("send").addEventListener("pointerdown", (event) => { if (document.activeElement === $("text")) event.preventDefault(); });
+
 $("text").addEventListener("keydown", (event) => {
   // Enter sends on a computer; on a phone the return key makes a new line.
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing && matchMedia("(hover: hover)").matches) {

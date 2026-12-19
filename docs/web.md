@@ -20,7 +20,7 @@ The page asks for a sign-in either way. Tailscale keeps the page off the interne
 2. Run `agent-web code`. It prints a code such as `K7QM-3XPA`.
 3. Open the page on your phone and type the code within 10 minutes.
 
-A code works once. Five wrong tries end it, and you make a new one. The browser stays signed in until it has not opened the page for 30 days.
+A code works once. Five wrong tries end it, and you make a new one. The browser stays signed in while you use it, and is signed out after 30 days without opening the page. The cookie is set by the server, so Safari's 7-day limit on storage that scripts write does not end it.
 
 To sign out every browser, run `agent-web sign-out` in an ssh session.
 
@@ -43,7 +43,13 @@ On Android and on a computer, Chrome and Edge show notifications from the page i
   - A permission request with numbered choices: tap one.
   - A form for a secret: the card asks you to answer on the host. The page never takes a secret.
 
-A notification comes when a turn of the main conversation ends with words for you, and when it starts to wait on a question.
+A notification comes when a turn of the main conversation ends with words for you, and when it starts to wait on a question. The app icon counts the notifications you have not seen; opening the chat clears them.
+
+The page also copes with a phone's network:
+
+- A message waits on the phone until the host has it, also when you close the app, and goes once.
+- After the phone sleeps or comes back online, the page reconnects and shows what came meanwhile.
+- With no network at all, the app opens to its own "No connection" screen and tries again when the network is back.
 
 ## How it keeps the owner apart
 
