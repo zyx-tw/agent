@@ -21,8 +21,8 @@ body { font-family: var(--font-maple-mono); background: var(--background); color
   padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
 }
 
-#sign-in form { max-width: 320px; }
-#sign-in-error:empty { display: none; }
+#login form { max-width: 320px; }
+#login-error:empty { display: none; }
 
 /* Waiting shows only when it takes a while. */
 #loading > * { opacity: 0; animation: show 1ms 600ms forwards; }

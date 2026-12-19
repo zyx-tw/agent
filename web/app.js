@@ -67,7 +67,7 @@ function paint() {
 function App() {
   // After every draw: keep the end of the conversation in view when it was in view.
   React.useLayoutEffect(() => { if (state.stick) scrollToEnd(); });
-  if (state.screen === "sign-in") return signInScreen();
+  if (state.screen === "login") return signInScreen();
   if (state.screen === "offline") return offlineScreen();
   if (state.screen === "chat") return chatScreen();
   return html`<main id="loading" className="center"><${ui.Spinner} /></main>`;
@@ -75,7 +75,7 @@ function App() {
 
 function signInScreen() {
   return html`
-    <main id="sign-in" className="center">
+    <main id="login" className="center">
       <form className="flex w-full flex-col gap-4" onSubmit=${signIn} autoComplete="off">
         <h1 className="text-title font-medium text-center">${state.name || words.signIn}</h1>
         <${ui.CodeInput} id="code" aria-label=${words.codeLabel} required maxLength=${64} autoFocus
@@ -84,7 +84,7 @@ function signInScreen() {
         <${ui.Button} type="submit" disabled=${state.signingIn}>
           ${state.signingIn ? html`<${ui.Spinner} />${words.signingIn}` : words.signIn}
         </${ui.Button}>
-        <p id="sign-in-error" role="alert" className="text-center text-destructive">${state.signInError}</p>
+        <p id="login-error" role="alert" className="text-center text-destructive">${state.signInError}</p>
       </form>
     </main>`;
 }
@@ -287,7 +287,7 @@ async function press(key, seen) {
 
 function showSignIn() {
   if (state.events) { state.events.close(); state.events = null; }
-  state.screen = "sign-in";
+  state.screen = "login";
   paint();
   // The Home Screen icon's name, for the title.
   if (!state.name) {
