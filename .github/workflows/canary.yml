@@ -1,0 +1,22 @@
+name: canary
+
+# The newest Claude Code, each day: a release that changes what agent-tab reads fails here before any host
+# updates the pin.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tmux
+        run: sudo apt-get install -y tmux
+      - name: Check the newest Claude Code
+        run: scripts/canary.sh latest

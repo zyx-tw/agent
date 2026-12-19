@@ -28,3 +28,37 @@ jobs:
           package-manager-cache: false
       - name: Check that the alint rules block the private name
         run: scripts/check-alint-rules.sh
+
+  swift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: swift:6.4
+    env:
+      AGENT_CONFIG: test/fixtures/config.json
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: swift build --build-tests
+      - name: Test
+        run: swift test --skip-build
+
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the scripts
+        run: |
+          python3 -m py_compile scripts/agent scripts/agent-tasks
+          bash -n scripts/install.sh scripts/canary.sh
+          test/agent-tasks-check.py
+
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tmux
+        run: sudo apt-get install -y tmux
+      - name: Check the pinned Claude Code
+        run: scripts/canary.sh
