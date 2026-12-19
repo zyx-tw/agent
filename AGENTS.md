@@ -9,13 +9,18 @@ Read [README.md](README.md) first.
 - Never collect, store or forward Claude credentials. Sign-in goes through the official `claude` login only.
 - One host has one owner and one Claude account. Do not add account switching.
 - A config change goes in `schema/`, `docs/config.md` and `examples/` in the same pull request. Add a file to `test/invalid/` for each new rule the schema enforces.
+- Claude Code is pinned in `Sources/AgentKit/Config.swift` (`ClaudePin`). Move the pin only with `scripts/canary.sh <version>` green, and record the new first screen with `RECORD=1` if it changed on purpose.
+- A test or comment never quotes a real conversation, host, account or incident: use made-up data.
 - Documents use active voice and the README rules of [zyx1121/.github](https://github.com/zyx1121/.github).
 
 ## Verify
 
 ```sh
+AGENT_CONFIG=test/fixtures/config.json swift test
+test/agent-tasks-check.py
+scripts/canary.sh
 scripts/check-config.sh
 scripts/check-alint-rules.sh
 ```
 
-Both need `pipx` or Node 22 and print `ok` lines. CI runs both on every pull request and on main.
+Swift 6.4 builds the code; the scripts need `pipx`, Node 22, tmux and curl. CI runs all of them on every pull request and on main.

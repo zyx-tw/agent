@@ -1,0 +1,20 @@
+# ~/.config/systemd/user/agent.service: agentd, the daemon that keeps the home conversation and its work tabs.
+[Unit]
+Description=agent: keeps the home conversation and its work tabs running
+After=network-online.target
+
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/agentd
+# agentd puts each tab in a cgroup of its own under this one, so closing a tab stops everything the tab started.
+Delegate=yes
+# Only agentd stops: each tab's agent-tab goes on, and the next agentd takes it over, so a restart cuts no
+# conversation. To stop everything: `systemctl --user kill --kill-whom=all agent.service`.
+KillMode=process
+# Out of memory, the kernel stops one tab: the others and agentd go on.
+OOMPolicy=continue
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
