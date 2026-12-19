@@ -417,7 +417,7 @@ public final class Headless: @unchecked Sendable {
 
     /// Claude Code's own folder, whose `projects` hold the transcripts. `AGENT_CLAUDE_HOME` names another, so a
     /// check's stand-in writes nowhere near the owner's.
-    public static let account = (ProcessInfo.processInfo.environment["AGENT_CLAUDE_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    static let account = (ProcessInfo.processInfo.environment["AGENT_CLAUDE_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")).resolvingSymlinksInPath()
 
     /// When the account's usage limit lifts, while it is at its limit: from Claude Code's own `resetsAt` when it
