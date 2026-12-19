@@ -52,7 +52,7 @@ public enum Server {
         api.post("sign-in") { request, _ -> Response in
             let body = try await json(request)
             guard let code = body["code"] as? String, code.count <= 32,
-                  let token = try await store.signIn(code: code) else { return reply(401, ["error": "That code does not work."]) }
+                  let token = try await store.signIn(code: code) else { return reply(401, ["error": "That code is wrong or has expired."]) }
             var response = reply(200, ["name": settings.name])
             response.headers[.setCookie] = "\(cookie)=\(token); Path=/; Max-Age=\(Int(Store.idle)); HttpOnly; Secure; SameSite=Strict"
             return response
