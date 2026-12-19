@@ -11,7 +11,16 @@ async function api(path, options = {}) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(options.body);
   }
-  const response = await fetch(path, init);
+  let response;
+  try {
+    response = await fetch(path, init);
+  } catch (error) {
+    // iPhone drops connections while the app is in the background, and the first request after it fails.
+    // Reads and sign-in are safe to send again; a message is not.
+    if (init.method !== "GET" && !options.retry) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    response = await fetch(path, init);
+  }
   let data = {};
   try { data = await response.json(); } catch { /* an empty answer */ }
   return { status: response.status, data };
@@ -31,13 +40,19 @@ $("sign-in-form").addEventListener("submit", async (event) => {
   const button = event.submitter || $("sign-in-form").querySelector("button");
   button.disabled = true;
   $("sign-in-error").textContent = "";
-  const { status } = await api("/api/sign-in", { method: "POST", body: { code: $("code").value } }).catch(() => ({ status: 0 }));
+  let { status } = await api("/api/sign-in", { method: "POST", body: { code: $("code").value }, retry: true }).catch(() => ({ status: 0 }));
+  // A sign-in that arrived but whose answer was lost has used the code: the session cookie tells.
+  if (status !== 200) status = (await api("/api/chat").catch(() => ({ status: 0 }))).status === 200 ? 200 : status;
   button.disabled = false;
   if (status === 200) {
     $("code").value = "";
     start();
+  } else if (status === 401) {
+    $("sign-in-error").textContent = "That code is wrong or has expired.";
+  } else if (status === 0) {
+    $("sign-in-error").textContent = "No connection. Check the network and try again.";
   } else {
-    $("sign-in-error").textContent = status === 401 ? "That code does not work." : "Could not reach the host.";
+    $("sign-in-error").textContent = "Sign-in failed. Try again.";
   }
 });
 
@@ -60,7 +75,7 @@ async function load() {
   try {
     const { status, data } = await api("/api/chat");
     if (status === 401) { showSignIn(); return false; }
-    if (status !== 200) { showProblem(data.error || "Could not reach the host."); return true; }
+    if (status !== 200) { showProblem(data.error || "Something went wrong. Try again."); return true; }
     state.name = data.name;
     state.rows = data.messages || [];
     state.working = !!data.working;
@@ -71,7 +86,7 @@ async function load() {
     draw();
     return true;
   } catch {
-    showProblem("Could not reach the host.");
+    showProblem("No connection. Check the network and try again.");
     return true;
   } finally {
     state.loading = false;
