@@ -249,16 +249,16 @@ function card() {
   return html`
     <${ui.ChoiceCard} id="card">
       ${c.questions.map((q, i) => html`
-        <div key=${i} className="question flex flex-col gap-3">
+        <${ui.ChoiceQuestion} key=${i}>
           <${ui.ChoiceCardTitle}>${q.question}</${ui.ChoiceCardTitle}>
-          <${ui.ChoiceList}>
+          <${ui.ChoiceList} single=${!single && !q.multi}>
             ${q.options.map((option) => html`
               <${ui.ChoiceOption} key=${option.label} disabled=${state.busy}
                 label=${option.label.replace(/\s*\(Recommended\)$/, "")} description=${option.description}
                 multiple=${!!q.multi} pressed=${single ? undefined : picked[i].includes(option.label)}
                 onClick=${() => (single ? answer([option.label], c.seen) : pick(i, q, option.label))} />`)}
           </${ui.ChoiceList}>
-        </div>`)}
+        </${ui.ChoiceQuestion}>`)}
       ${!single && html`
         <${ui.ChoiceCardActions}>
           <${ui.Button} disabled=${state.busy || picked.some((list) => !list.length)}
