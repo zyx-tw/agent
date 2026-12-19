@@ -19,10 +19,17 @@
 
 ## 安装
 
-在 Ubuntu 主机上，用 agent 要运行的那个用户：
+在 Ubuntu 主机上，先给 agent 开一个没有 sudo 的用户：daemon 不在能变成 root 的用户下运行([docs/safety.md](docs/safety.md))。
 
 ```sh
-sudo apt install -y tmux gh python3
+sudo apt install -y tmux gh python3 systemd-container
+sudo useradd -m -s /bin/bash agent && sudo loginctl enable-linger agent
+sudo machinectl shell agent@                    # 切到那个用户，接下来都在这里运行
+```
+
+再用那个用户：
+
+```sh
 git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # 需要 Swift 6.4
 scripts/install.sh
@@ -66,6 +73,7 @@ scripts/agent chat <host>
 | `tasks.repos` | 哪些 repo 的 issue 会开工作标签页 | 不开工单 |
 | `tasks.label` | 标示工单的 label | `agent` |
 | `permissions.mode` | Claude Code 的权限模式。除了 `bypassPermissions`，每种都会先问你(agent 自己的工具除外) | `default` |
+| `permissions.allow` | agent 不用问就能用的 Claude Code 规则，加在它自己的之后 | 无 |
 
 全部的键、默认与规则：[docs/config.md](docs/config.md)。Schema：[schema/config.v1.schema.json](schema/config.v1.schema.json)。
 

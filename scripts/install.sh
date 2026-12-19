@@ -14,6 +14,21 @@ pin="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' "$here/Sources/AgentKit
 pin="${pin:-$(cat "$here/CLAUDE_VERSION" 2>/dev/null || true)}"
 [ -n "$pin" ] || { echo "install: cannot find the pinned Claude Code version" >&2; exit 1; }
 
+# The agent runs as a user of its own, never root: agentd refuses root, and a user that can become root.
+[ "$(id -u)" -ne 0 ] || { echo "install: run this as the agent's own user, not root; see docs/safety.md" >&2; exit 1; }
+root_group="$(id -nG | tr ' ' '\n' | grep -xE 'docker|lxd|incus-admin|libvirt|kvm-admin' | head -n1 || true)"
+if sudo -n true 2>/dev/null || [ -n "$root_group" ]; then
+  cat >&2 <<MSG
+install: warning: this user can become root (${root_group:-sudo with no password}), so agentd will not start.
+  Either run the agent as a user of its own (docs/safety.md, "Run the agent as its own user"),
+  or set "permissions": { "privileged": true } in ~/.config/agent/config.json.
+MSG
+fi
+memory_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+if [ "${memory_kb:-0}" -lt 15000000 ]; then
+  echo "install: warning: this host has less than 16 GB of memory; each tab holds a Claude Code process" >&2
+fi
+
 for tool in tmux python3 gh curl; do
   command -v "$tool" >/dev/null || { echo "install: $tool is missing (sudo apt install $tool)" >&2; exit 1; }
 done

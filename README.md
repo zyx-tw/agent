@@ -17,10 +17,17 @@ The daemon, `agentd`, keeps one home conversation and its work tabs running. Eac
 
 ## Install
 
-On an Ubuntu host, as the user the agent runs as:
+On an Ubuntu host, first make a user for the agent with no sudo: the daemon refuses to run as a user that can become root ([docs/safety.md](docs/safety.md)).
 
 ```sh
-sudo apt install -y tmux gh python3
+sudo apt install -y tmux gh python3 systemd-container
+sudo useradd -m -s /bin/bash agent && sudo loginctl enable-linger agent
+sudo machinectl shell agent@                    # a shell as that user; the rest runs there
+```
+
+Then, as that user:
+
+```sh
 git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # needs Swift 6.4
 scripts/install.sh
@@ -66,8 +73,13 @@ One file, `~/.config/agent/config.json`, sets the agent's name, its owner, the C
 | `tasks.repos` | Repositories whose issues start work tabs | tasks off |
 | `tasks.label` | The label that marks a task | `agent` |
 | `permissions.mode` | Claude Code's permission mode. Every mode but `bypassPermissions` asks you first, except for the agent's own tools | `default` |
+| `permissions.allow` | Claude Code rules the agent may use without asking, added to its own | none |
 
 All keys, defaults and rules: [docs/config.md](docs/config.md). Schema: [schema/config.v1.schema.json](schema/config.v1.schema.json).
+
+## Safety
+
+In every permission mode, the agent asks you before it sends mail, deletes data, uses a stored secret or changes its own setup. Its tools refuse to read a credential, and `agent secret run` masks a secret's value in what the command prints. The daemon refuses to run as root or as a user that can become root. Every default, its test and its limits: [docs/safety.md](docs/safety.md).
 
 ## For AI agents
 
@@ -78,10 +90,11 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 - **Interfaces**: Unix socket of `agentd` (JSON lines, see `Sources/agentd/Socket.swift`); MCP server `agent` (`agent-tasks mcp`); CLI `agent`; HTTP chat page `agent-web` (see docs/web.md)
 - **Install**: `swift build -c release --static-swift-stdlib && scripts/install.sh`
 - **Run**: `systemctl --user start agent agent-tasks`
-- **Verify**: `swift test`, `test/agent-tasks-check.py`, `scripts/canary.sh`, `scripts/check-config.sh`
+- **Verify**: `swift test`, `test/agent-tasks-check.py`, `test/safety-check.py`, `scripts/canary.sh`, `scripts/check-config.sh`
 - **Claude Code**: pinned in `Sources/AgentKit/Config.swift` (`ClaudePin`); `scripts/canary.sh latest` checks the newest release
 - **Config**: `~/.config/agent/config.json`, schema `schema/config.v1.schema.json`
-- **Secrets**: none. Claude sign-in stays with the official `claude` login
+- **Secrets**: none in the config. Claude sign-in stays with the official `claude` login; other secrets go in `agent secret`, which the agent can use but not read
+- **Safety**: a gate on every tool call (`agent-tab guard`, `Sources/AgentKit/Guard.swift`); defaults and tests in `docs/safety.md`
 - **Limits**: One owner and one Claude account per host.
 
 ## Development
@@ -90,6 +103,7 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 git clone https://github.com/zyx-tw/agent && cd agent
 AGENT_CONFIG=test/fixtures/config.json swift test
 test/agent-tasks-check.py
+test/safety-check.py
 scripts/canary.sh
 scripts/check-config.sh
 scripts/check-alint-rules.sh

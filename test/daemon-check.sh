@@ -5,7 +5,9 @@
 #   test/daemon-check.sh [folder with agentd and agent-tab]     default: .build/release
 #
 # It opens a tab, sends it a message, has its Claude Code ask for a permission in the default mode, checks that a
-# program on this host cannot answer it and the person can, closes the tab, and checks that no process is left. It
+# program on this host cannot answer it and the person can, checks that the gate refuses a credential read and holds a
+# delete until the person says no, closes the tab, and checks that no process is left. The config sets
+# permissions.privileged: a CI runner's user can run sudo with no password. It
 # also checks what every conversation starts with: the classic renderer named in its settings (a new install
 # otherwise stops at a menu that offers the fullscreen one), and the folder `paths.projects` (Claude Code trusts the
 # home folder for one session only).
@@ -39,7 +41,7 @@ cat >"$work/config.json" <<JSON
   "version": 1,
   "name": "Mochi",
   "owner": { "name": "Alex" },
-  "permissions": { "mode": "default" },
+  "permissions": { "mode": "default", "privileged": true },
   "paths": { "state": "$work/state", "memory": "$work/memory", "projects": "$work/projects", "socket": "$work/run/agent.sock" }
 }
 JSON
@@ -126,6 +128,11 @@ check("in the folder paths.projects names, not the home folder", starts[0]["cwd"
 check("with the classic renderer named, so no menu offers the fullscreen one", starts[0]["settings"].get("tui") == "default")
 argv = starts[0]["argv"]
 check("in the permission mode of the config", argv[argv.index("--permission-mode") + 1] == "default")
+allowed = starts[0]["settings"].get("permissions", {}).get("allow", [])
+check("a work tab may close its task but not open tabs without asking",
+      "mcp__agent__task_done" in allowed and "mcp__agent" not in allowed and "mcp__agent__tab_open" not in allowed)
+gate = [h for h in starts[0]["settings"]["hooks"]["PreToolUse"] if h.get("matcher") == "*"]
+check("with the gate before every tool, closed when it fails", gate and gate[0]["hooks"][0].get("onFailure") == "block")
 
 say("need permission to run a command")
 asked = []
@@ -159,6 +166,29 @@ follow.sendall((json.dumps(allow) + "\n").encode())
 check("the person's answer reaches Claude Code", until(lambda: lines("answers") != [], 10)
       and lines("answers") == [{"id": "p1", "behavior": "allow", "updatedInput": {"command": "touch made-by-the-stand-in"}}])
 check("and the turn goes on", until(lambda: "Ran it." in said(), 10))
+check("and the tab goes idle", until(lambda: shown().get("status") == "Idle", 10))
+
+# The gate, before every tool: a credential read is refused at once, with nobody asked.
+say("need secret")
+check("the gate refuses a credential read without asking", until(lambda: "Refused." in said(), 10)
+      and [a for a in lines("answers") if a["id"] == "s1"] == [{"id": "s1", "decision": "deny"}])
+check("and the tab goes idle", until(lambda: shown().get("status") == "Idle", 10))
+
+# A delete waits for the person, says why, and the person's no keeps the folder.
+keep = os.path.join(work, "projects", "keep-me")
+os.makedirs(keep)
+seen = len(events)
+say("need delete")
+check("the gate holds a delete for the person", until(lambda: shown().get("status", "").startswith("Needs"), 15))
+gated = []
+check("and says why", until(lambda: gated.extend(e for e in events[seen:] if e.get("type") == "control_request"
+      and e["request"].get("subtype") == "can_use_tool") or gated, 5) and "deletes data" in gated[0]["request"].get("reason", ""))
+check("and nothing is deleted while it waits", os.path.isdir(keep))
+no = {"type": "control_response", "response": {"subtype": "success", "request_id": gated[0]["request_id"],
+      "response": {"behavior": "deny", "message": "The person declined."}}}
+follow.sendall((json.dumps(no) + "\n").encode())
+check("the person's no stops the delete", until(lambda: "Not allowed, so I did not delete it." in said(), 10)
+      and [a for a in lines("answers") if a["id"] == "d1"] == [{"id": "d1", "decision": "deny"}] and os.path.isdir(keep))
 check("and the tab goes idle", until(lambda: shown().get("status") == "Idle", 10))
 
 check("the tab runs Claude Code with both its children", until(lambda: sum("/child " in p or p.endswith("/child") for p in left()) == 2, 5))

@@ -24,6 +24,14 @@ import Testing
         #expect(throws: ConfigError.self) { try parse(#"{"version": 1, "name": "M", "owner": {"name": "A"}, "tasks": {"repos": ["a/t"]}}"#).get() }
     }
 
+    @Test func theOwnersAllowListAndPrivilegeAreRead() throws {
+        let plain = try parse(#"{"version": 1, "name": "M", "owner": {"name": "A"}}"#).get()
+        #expect(plain.allow.isEmpty && !plain.privileged)
+        let set = try parse(#"{"version": 1, "name": "M", "owner": {"name": "A"}, "permissions": {"allow": ["Bash(npm test)"], "privileged": true}}"#).get()
+        #expect(set.allow == ["Bash(npm test)"] && set.privileged)
+        #expect(throws: ConfigError.self) { try parse(#"{"version": 1, "name": "M", "owner": {"name": "A"}, "permissions": {"allow": [""]}}"#).get() }
+    }
+
     @Test func aBrokenFileSaysWhy() {
         #expect(throws: ConfigError.self) { try parse(#"{"version": 2, "name": "M", "owner": {"name": "A"}}"#).get() }
         #expect(throws: ConfigError.self) { try parse(#"{"version": 1, "name": "1M", "owner": {"name": "A"}}"#).get() }

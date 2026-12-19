@@ -389,26 +389,41 @@ public enum ClaudeTUI {
 
     /// The settings given on the command line, so no file of the owner's changes: no warning before a bypassed
     /// permission mode the owner chose, the agent's memory folder, the host's own tools allowed, and every question
-    /// and permission Claude Code would draw asked through `hook` instead.
-    public static func settings(hook: String, effort: String?, plugins: [String: Bool]?, memory: String? = nil) -> String {
+    /// and permission Claude Code would draw asked through `hook` instead. `guard` is the host's gate on every tool
+    /// call (`Guard`), with Claude Code's own deny rules for the same credentials beside it.
+    public static func settings(hook: String, guard gate: String? = nil, effort: String?, plugins: [String: Bool]?,
+                                memory: String? = nil, home: Bool = true, allow: [String] = []) -> String {
         let call: [[String: Any]] = [["type": "command", "command": hook, "timeout": 86400]]
+        var before: [[String: Any]] = [["matcher": "AskUserQuestion|ExitPlanMode", "hooks": call]]
+        // The gate fails closed: a crash or a timeout refuses the call (Claude Code 2.1.295 and later).
+        if let gate {
+            before.append(["matcher": "*", "hooks": [["type": "command", "command": gate, "timeout": 86400, "onFailure": "block"]]])
+        }
         var object: [String: Any] = [
             "skipDangerousModePermissionPrompt": true,
             "hooks": [
-                "PreToolUse": [["matcher": "AskUserQuestion|ExitPlanMode", "hooks": call]],
+                "PreToolUse": before,
                 "PermissionRequest": [["matcher": "*", "hooks": call]],
             ],
+            // A settings file cannot turn the gate off: the command line comes before every file but the managed one.
+            "disableAllHooks": false,
             // The classic renderer, named, so no tab starts at the menu that offers the fullscreen one: the screens
             // this bridge reads are the classic renderer's.
             "tui": "default",
-            // The host's own tools never wait for the owner: a tab must be able to report and to close its task.
-            "permissions": ["allow": ["mcp__agent", "Bash(agent report:*)"]],
+            "permissions": ["allow": baseAllow(home: home) + allow, "deny": Guard.denyRules],
         ]
         if let memory { object["autoMemoryDirectory"] = memory }
         if let effort { object["effortLevel"] = effort }
         if let plugins, !plugins.isEmpty { object["enabledPlugins"] = plugins }
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The calls that never wait for the owner. Home runs the host: all of its own `agent` tools. A work tab reads
+    /// its tasks, reports, hands its task to the owner and closes it; filing a task or anything of tabs asks first.
+    public static func baseAllow(home: Bool) -> [String] {
+        let tools = home ? ["mcp__agent"] : ["task_list", "task_wait", "task_done", "tab_list"].map { "mcp__agent__" + $0 }
+        return tools + ["Bash(agent report:*)"]
     }
 
     /// Claude Code's arguments: the interactive mode's, never `-p`.
@@ -446,6 +461,8 @@ public enum ClaudeTUI {
         if let id = call["tool_use_id"] { request["tool_use_id"] = id }
         request["decision_reason_type"] = event == "PermissionRequest" ? "permission_request" : "pre_tool_use"
         if event == "PreToolUse" { request["requires_user_interaction"] = true }
+        // Why the host's gate asks the owner (`Guard`): shown with the request.
+        if let reason = call["agent_guard"] as? String { request["reason"] = reason }
         if event == "PermissionRequest" {
             // Unreadable settings may hold a rule: closed, never allowed.
             if let rules = askRules {

@@ -16,6 +16,11 @@ public struct AgentConfig: Sendable {
     /// Claude Code's permission mode for every conversation: `default` asks the owner before any tool their own
     /// settings do not allow.
     public var permissionMode: String
+    /// Claude Code rules the owner allows without asking, added to the host's own. The gates still ask (`Guard`).
+    public var allow: [String] = []
+    /// Whether the agent may run as a user that can become root (sudo with no password, the docker group). Never root
+    /// itself.
+    public var privileged: Bool = false
     /// Whether a tab may run Codex instead of Claude Code.
     public var codex: Bool
 
@@ -65,13 +70,21 @@ public struct AgentConfig: Sendable {
         }
         let paths = object["paths"] as? [String: Any] ?? [:]
         func path(_ key: String, _ fallback: String) -> String { expand(paths[key] as? String ?? fallback, home: home, runtime: runtime) }
-        let mode = (object["permissions"] as? [String: Any])?["mode"] as? String ?? "default"
+        let permissions = object["permissions"] as? [String: Any] ?? [:]
+        let mode = permissions["mode"] as? String ?? "default"
         guard modes.contains(mode) else { return .failure(.init("permissions.mode: one of \(modes.sorted().joined(separator: ", "))")) }
-        return .success(AgentConfig(name: name, owner: ownerName, github: github, email: email, tasks: tasks,
+        let allow = permissions["allow"] as? [Any] ?? []
+        guard allow.allSatisfy({ ($0 as? String).map { !$0.isEmpty } == true }) else {
+            return .failure(.init("permissions.allow: a list of Claude Code permission rules"))
+        }
+        var config = AgentConfig(name: name, owner: ownerName, github: github, email: email, tasks: tasks,
                                     state: path("state", "~/.local/state/agent"), memory: path("memory", "~/.local/share/agent/memory"),
                                     projects: path("projects", "~/src"), scratch: path("scratch", "~/.cache/agent/scratch"),
                                     socket: path("socket", "$XDG_RUNTIME_DIR/agent.sock"), permissionMode: mode,
-                                    codex: object["codex"] as? Bool ?? false))
+                                    codex: object["codex"] as? Bool ?? false)
+        config.allow = allow.compactMap { $0 as? String }
+        config.privileged = permissions["privileged"] as? Bool ?? false
+        return .success(config)
     }
 
     /// The config this process runs with, read once. A daemon with no valid file cannot know whose it is: it stops.

@@ -10,10 +10,11 @@ Without `"tui": "default"` in its settings it stops at a menu, as Claude Code of
 install; nothing typed gets past it.
 
 What it did goes to files beside it: `starts` (each start's arguments, folder and settings) and `answers` (each hook's
-answer). Words it acts on: "need permission" (a permission request for a shell command); any other words are answered
-"hi", then "All done.".
+answer). Words it acts on: "need permission" (a permission request for a shell command), "need delete" (a shell
+command that removes the folder `keep-me`, first through the `PreToolUse` hooks that match every tool), "need secret" (a
+Read of the Claude credentials file, through the same hooks); any other words are answered "hi", then "All done.".
 """
-import json, os, re, select, signal, subprocess, sys, threading, time, tty, uuid
+import json, os, re, select, shutil, signal, subprocess, sys, threading, time, tty, uuid
 
 here = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
@@ -98,9 +99,32 @@ def permission(tool, tool_input, label):
     return decision.get("behavior")
 
 
+def before_tool(tool, tool_input, label):
+    """Runs the `PreToolUse` hook that matches every tool, as Claude Code does before each call, and keeps its decision:
+    None when it lets the call through to the permission rules."""
+    hooks = [h for h in settings.get("hooks", {}).get("PreToolUse", []) if h.get("matcher") == "*"]
+    if not hooks:
+        record("answers", {"id": label, "decision": None})
+        return None
+    call = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input, "tool_use_id": "t-" + label,
+            "session_id": session, "cwd": os.getcwd(), "permission_mode": flag("--permission-mode")}
+    done = subprocess.run(hooks[0]["hooks"][0]["command"], shell=True, input=json.dumps(call), capture_output=True, text=True)
+    decision = json.loads(done.stdout or "{}").get("hookSpecificOutput", {}).get("permissionDecision")
+    record("answers", {"id": label, "decision": decision})
+    return decision
+
+
 def turn(text):
     row({"type": "user", "uuid": str(uuid.uuid4()), "message": {"role": "user", "content": text}})
-    if "need permission" in text:
+    if "need delete" in text:
+        decision = before_tool("Bash", {"command": "rm -rf keep-me"}, "d1")
+        if decision != "deny":
+            shutil.rmtree("keep-me", ignore_errors=True)
+        assistant("Deleted it." if decision != "deny" else "Not allowed, so I did not delete it.")
+    elif "need secret" in text:
+        decision = before_tool("Read", {"file_path": "~/.claude/.credentials.json"}, "s1")
+        assistant("Refused." if decision == "deny" else "Read it.")
+    elif "need permission" in text:
         behavior = permission("Bash", {"command": "touch made-by-the-stand-in"}, "p1")
         assistant("Ran it." if behavior == "allow" else "Not allowed, so I did not run it.")
     else:

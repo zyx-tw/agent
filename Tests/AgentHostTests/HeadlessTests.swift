@@ -89,6 +89,18 @@ import AgentKit
         #expect(!Headless.waitsForPerson(["tool_name": "Bash"], mode: "bypassPermissions"))
     }
 
+    @Test func theGatesAskWaitsForTheOwnerInEveryModeAndSaysWhy() {
+        let call: [String: Any] = ["hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": ["command": "rm -rf build"],
+                                   "agent_guard": "It deletes data: the owner says yes first."]
+        for mode in ["default", "acceptEdits", "plan", "bypassPermissions"] {
+            #expect(Headless.waitsForPerson(ClaudeTUI.canUseTool(call), mode: mode))
+        }
+        var ask = Headless.Ask(request: "r1", tool: "Bash", input: ["command": "rm -rf build"])
+        ask.reason = "It deletes data: the owner says yes first."
+        let text = Headless.draw(ask)
+        #expect(text.contains("It deletes data") && text.contains("rm -rf build") && text.contains("1. Yes"))
+    }
+
     @Test func outsideBypassModeEveryPermissionRequestWaitsForTheOwner() {
         for mode in ["default", "acceptEdits", "plan"] {
             #expect(Headless.waitsForPerson(["tool_name": "Bash"], mode: mode))
