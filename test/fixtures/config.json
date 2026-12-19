@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "Mochi",
+  "owner": { "name": "Alex", "github": "alex-example" },
+  "tasks": { "repos": ["alex-example/tasks"], "label": "mochi" },
+  "paths": { "state": "/tmp/agent-test/state", "memory": "/tmp/agent-test/memory", "socket": "/tmp/agent-test/agent.sock" }
+}
