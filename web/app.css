@@ -31,7 +31,10 @@
 
 html, body {
   margin: 0;
-  height: 100%;
+  /* What is visible: the keyboard takes the rest. */
+  height: var(--height, 100dvh);
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--fg);
   font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
@@ -76,6 +79,9 @@ button:disabled { opacity: .4; cursor: default; }
 }
 
 #sign-in-error { min-height: 1.45em; margin: 0; color: var(--danger); }
+
+/* With the keyboard up, the home indicator is under it: no room kept for it. */
+.keyboard #compose { padding-bottom: 8px; }
 
 /* No connection on opening: one line and one button, in the same place. */
 #offline { display: grid; place-content: center; gap: 12px; height: 100%; padding: var(--space); text-align: center; }
@@ -151,6 +157,7 @@ header h1 { margin: 0; font-size: 16px; font-weight: 600; }
 #messages li.pending { opacity: .55; }
 #messages li.failed { outline: 1px solid var(--danger); }
 #messages li.typing { color: var(--muted); }
+#messages li.problem { margin: 10px auto; background: transparent; color: var(--muted); font-size: 14px; text-align: center; }
 #messages li.empty { margin: 30vh auto 0; background: transparent; color: var(--muted); text-align: center; }
 #messages p { margin: 0 0 .5em; }
 #messages p:last-child { margin-bottom: 0; }
@@ -190,7 +197,8 @@ header h1 { margin: 0; font-size: 16px; font-weight: 600; }
 #text {
   flex: 1;
   min-height: 44px;
-  max-height: 40vh;
+  max-height: calc(var(--height, 100dvh) * .35);
+  overflow-y: auto;
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 22px;

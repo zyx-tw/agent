@@ -44,7 +44,14 @@ public struct Chat: Sendable {
         let home = try await home()
         let id = home["id"] as! String
         let history = try await daemon.ask(["messages": id]) as? [String: Any] ?? [:]
-        let rows = (history["messages"] as? [[String: Any]] ?? []).compactMap(Self.row)
+        // The owner's rows carry the id the page sent them with, so a message in flight is matched exactly.
+        let sentAs = history["sent"] as? [String: String] ?? [:]
+        let rows = (history["messages"] as? [[String: Any]] ?? []).compactMap(Self.row).map { row -> [String: Any] in
+            guard row["role"] as? String == "owner", let id = row["id"] as? String else { return row }
+            var row = row
+            row["sent"] = sentAs[id] ?? id
+            return row
+        }
         var out: [String: Any] = ["messages": Array(rows.suffix(200)), "working": home["working"] as? Bool ?? false]
         if home["waiting"] as? Bool == true, let pane = try await daemon.ask(["screen": id]) as? [String: Any] {
             out["card"] = card(pane) ?? NSNull()

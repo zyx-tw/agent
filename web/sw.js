@@ -2,7 +2,7 @@
 "use strict";
 
 // The page shell, kept so the Home Screen app opens without a network and shows its own retry screen.
-const SHELL = "shell-v1";
+const SHELL = "shell-v2";
 const FILES = ["/", "/app.css", "/app.js", "/icon.svg", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -39,18 +39,22 @@ self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   // Every push shows a notification: Safari stops pushes to a page that skips them.
-  event.waitUntil(self.registration.showNotification(data.title || "Chat", {
-    body: data.body || "",
-    tag: "chat",
-    renotify: true,
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
-  }));
+  // Each message is its own notification, and the app icon counts the ones not yet seen.
+  event.waitUntil((async () => {
+    await self.registration.showNotification(data.title || "Chat", {
+      body: data.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+    });
+    const count = (await self.registration.getNotifications()).length;
+    await self.navigator.setAppBadge?.(count).catch(() => {});
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
+    await self.navigator.setAppBadge?.((await self.registration.getNotifications()).length).catch(() => {});
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
       if ("focus" in client) return client.focus();

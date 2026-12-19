@@ -54,7 +54,7 @@ public enum Server {
             guard let code = body["code"] as? String, code.count <= 32,
                   let token = try await store.signIn(code: code) else { return reply(401, ["error": "That code is wrong or has expired."]) }
             var response = reply(200, ["name": settings.name])
-            response.headers[.setCookie] = "\(cookie)=\(token); Path=/; Max-Age=\(Int(Store.idle)); HttpOnly; Secure; SameSite=Strict"
+            response.headers[.setCookie] = session(token)
             return response
         }
 
@@ -70,7 +70,11 @@ public enum Server {
             do {
                 var state = try await chat.state()
                 state["name"] = settings.name
-                return reply(200, state)
+                var response = reply(200, state)
+                // Each visit renews the cookie, so a Home Screen app in use stays signed in; the server's idle
+                // limit still ends a session left alone.
+                if let token = request.cookies[cookie]?.value { response.headers[.setCookie] = session(token) }
+                return response
             } catch {
                 return reply(503, ["error": "\(settings.name) is not running."])
             }
@@ -85,7 +89,7 @@ public enum Server {
                 body: ResponseBody { writer in
                     try await writer.write(ByteBuffer(string: "retry: 3000\ndata: change\n\n"))
                     for await event in stream {
-                        try await writer.write(ByteBuffer(string: event == "ping" ? ": ping\n\n" : "data: \(event)\n\n"))
+                        try await writer.write(ByteBuffer(string: "data: \(event)\n\n"))
                     }
                     try await writer.finish(nil)
                 })
@@ -152,6 +156,12 @@ public enum Server {
         }
 
         return router
+    }
+
+    /// The session cookie: set by the server and HttpOnly, so Safari's 7-day cap on cookies that scripts write
+    /// does not apply.
+    static func session(_ token: String) -> String {
+        "\(cookie)=\(token); Path=/; Max-Age=\(Int(Store.idle)); HttpOnly; Secure; SameSite=Strict"
     }
 
     static func owner(_ request: Request, _ store: Store) async -> Bool {

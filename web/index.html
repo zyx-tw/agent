@@ -19,7 +19,7 @@
     <form id="sign-in-form" autocomplete="off">
       <h1>Sign in</h1>
       <input id="code" name="code" inputmode="text" autocapitalize="characters" spellcheck="false"
-             placeholder="Code" aria-label="Sign-in code" maxlength="12" required>
+             placeholder="Code" aria-label="Sign-in code" autocomplete="one-time-code" maxlength="64" required>
       <button type="submit">Sign in</button>
       <p id="sign-in-error" role="alert"></p>
     </form>
