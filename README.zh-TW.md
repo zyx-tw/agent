@@ -15,7 +15,7 @@
 
 給想在自己的 Linux 主機上日夜跑 1 個 agent 的人。你替它取名，用自己的 Claude 帳號登入，再從聊天或 GitHub issue 交代工作。
 
-常駐程式 `agentd` 讓 1 個主對話與它的工作分頁一直跑著。每個分頁是 1 個 Claude Code 對話，由 `agent-tab` 在自己的 tmux 裡操作。`agent-tasks` 把你開的 issue 變成工作分頁。網頁聊天接著做。
+常駐程式 `agentd` 讓 1 個主對話與它的工作分頁一直跑著。每個分頁是 1 個 Claude Code 對話，由 `agent-tab` 在自己的 tmux 裡操作。`agent-tasks` 把你開的 issue 變成工作分頁。`agent-web` 提供手機用的聊天網頁，會發通知。
 
 ## 安裝
 
@@ -43,6 +43,8 @@ scripts/agent chat <host>
 ```
 
 打字就是傳訊息。agent 問問題或要權限時，聊天會顯示出來：用 `/1` 到 `/9` 回答，`/esc` 拒絕。只有 ssh 連線算你本人：主機上的程式不能替你回答。
+
+用手機：打開聊天網頁，在 ssh 連線裡跑 `agent-web code`，把碼打進網頁。iPhone 要先把網頁加到主畫面才收得到通知。設定與 HTTPS 見 [docs/web.md](docs/web.md)。
 
 ## 設定
 

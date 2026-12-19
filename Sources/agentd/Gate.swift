@@ -16,5 +16,5 @@ enum Gate {
     }
 
     /// The requests that start or reach a conversation: refused while the gate is shut.
-    static let starts: Set<String> = ["create", "home", "attach", "open", "report", "notify_home"]
+    static let starts: Set<String> = ["create", "home", "attach", "open", "report", "notify_home", "send"]
 }

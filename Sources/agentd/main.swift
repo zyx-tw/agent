@@ -121,6 +121,9 @@ if SocketPeer.selfAuthorized() { say("warning: this host's own ssh key may log i
 say("quiet since \(Headless.quietSince)")
 // tmux may leave before it reads a message: an error to report, not a signal that ends the daemon.
 signal(SIGPIPE, SIG_IGN)
+// The home conversation's words and questions reach the chat page, which sends them as notifications.
+Headless.homeSaid = { Headless.shared.announce(["type": "agent_home_said", "text": $0]) }
+Headless.homeAsked = { Headless.shared.announce(["type": "agent_home_asked", "text": $0]) }
 // Without its socket the daemon is of no use: it stops, and systemd starts it again. Until the gate opens, a request
 // that would start or reach a conversation hears why it cannot yet (`Gate`).
 guard Clients.serve() else { exit(1) }

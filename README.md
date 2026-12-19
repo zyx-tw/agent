@@ -13,7 +13,7 @@
 
 For a person who wants one agent that runs on their own Linux host day and night. You pick its name, sign in with your own Claude account, and send it work from chat or from GitHub issues.
 
-The daemon, `agentd`, keeps one home conversation and its work tabs running. Each tab is a Claude Code conversation that `agent-tab` drives in its own tmux. `agent-tasks` turns the issues you open into work tabs. Web chat comes next.
+The daemon, `agentd`, keeps one home conversation and its work tabs running. Each tab is a Claude Code conversation that `agent-tab` drives in its own tmux. `agent-tasks` turns the issues you open into work tabs. `agent-web` serves a chat page for your phone, with notifications.
 
 ## Install
 
@@ -41,6 +41,8 @@ scripts/agent chat <host>
 ```
 
 Type a message to send it. When the agent asks a question or a permission, the chat shows it: answer with `/1` to `/9`, or decline with `/esc`. Only an ssh session counts as you: a program on the host cannot answer for you.
+
+From your phone: open the chat page, run `agent-web code` in an ssh session, and type the code into the page. On iPhone, add the page to the Home Screen first to get notifications. Setup and HTTPS: [docs/web.md](docs/web.md).
 
 A work tab tells home something with `agent report "<words>"`.
 
@@ -73,7 +75,7 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 
 - **Summary**: An always-on Claude Code agent for one owner on one Linux host.
 - **Type**: service
-- **Interfaces**: Unix socket of `agentd` (JSON lines, see `Sources/agentd/Socket.swift`); MCP server `agent` (`agent-tasks mcp`); CLI `agent`
+- **Interfaces**: Unix socket of `agentd` (JSON lines, see `Sources/agentd/Socket.swift`); MCP server `agent` (`agent-tasks mcp`); CLI `agent`; HTTP chat page `agent-web` (see docs/web.md)
 - **Install**: `swift build -c release --static-swift-stdlib && scripts/install.sh`
 - **Run**: `systemctl --user start agent agent-tasks`
 - **Verify**: `swift test`, `test/agent-tasks-check.py`, `scripts/canary.sh`, `scripts/check-config.sh`
