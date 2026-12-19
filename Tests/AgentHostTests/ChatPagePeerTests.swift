@@ -6,12 +6,14 @@ import Testing
 private struct FakeProc {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("proc-\(UUID().uuidString)")
 
-    func add(_ pid: Int32, name: String, ppid: Int32, uid: UInt32, exe: String? = nil, cgroup: String? = nil) throws {
+    func add(_ pid: Int32, name: String, ppid: Int32, uid: UInt32, exe: String? = nil, cgroup: String? = nil,
+             environ: String = "HOME=/home/alex\0PATH=/usr/bin\0") throws {
         let dir = root.appendingPathComponent("\(pid)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try "Name:\t\(name)\nPPid:\t\(ppid)\nUid:\t\(uid)\t\(uid)\t\(uid)\t\(uid)\n".write(
             to: dir.appendingPathComponent("status"), atomically: true, encoding: .utf8)
         if let exe { try FileManager.default.createSymbolicLink(atPath: dir.appendingPathComponent("exe").path, withDestinationPath: exe) }
+        try Data(environ.utf8).write(to: dir.appendingPathComponent("environ"))
         if let cgroup { try cgroup.write(to: dir.appendingPathComponent("cgroup"), atomically: true, encoding: .utf8) }
     }
 }
@@ -30,7 +32,13 @@ private struct FakeProc {
         try proc.add(12, name: "agent-web", ppid: 10, uid: 1000, exe: "/usr/bin/python3", cgroup: unit)
         // Another user's.
         try proc.add(13, name: "agent-web", ppid: 2, uid: 1001, exe: binary, cgroup: unit)
+        // The right binary and unit, with a library loaded into it.
+        try proc.add(14, name: "agent-web", ppid: 2, uid: 1000, exe: binary, cgroup: unit, environ: "HOME=/h\0LD_PRELOAD=/tmp/x.so\0")
+        // A copy of the binary elsewhere, with the same name.
+        try proc.add(15, name: "agent-web", ppid: 2, uid: 1000, exe: "/tmp/agent-web", cgroup: unit)
         let p = proc.root.path
+        #expect(!SocketPeer.chatPage(14, proc: p, binary: binary, uid: 1000))
+        #expect(!SocketPeer.chatPage(15, proc: p, binary: binary, uid: 1000))
         #expect(SocketPeer.chatPage(10, proc: p, binary: binary, uid: 1000))
         #expect(!SocketPeer.chatPage(11, proc: p, binary: binary, uid: 1000))
         #expect(!SocketPeer.chatPage(12, proc: p, binary: binary, uid: 1000))

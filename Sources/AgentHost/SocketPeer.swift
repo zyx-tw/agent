@@ -27,6 +27,10 @@ public enum SocketPeer {
             .deletingLastPathComponent().appendingPathComponent("agent-web").path
         guard let exe = try? FileManager.default.destinationOfSymbolicLink(atPath: "\(proc)/\(pid)/exe"), exe == wanted,
               let group = read("\(proc)/\(pid)/cgroup") else { return false }
+        // The right binary with code loaded into it is not the chat page: no preload, no other libraries.
+        let environment = (try? Data(contentsOf: URL(fileURLWithPath: "\(proc)/\(pid)/environ"))) ?? Data()
+        let names = environment.split(separator: 0).map { String(decoding: $0.prefix { $0 != UInt8(ascii: "=") }, as: UTF8.self) }
+        guard !names.contains(where: { $0.hasPrefix("LD_") }) else { return false }
         // cgroup v2: one line, `0::/user.slice/…/agent-web.service`.
         return group.split(separator: "\n").contains { line in
             line.hasPrefix("0::") && line.split(separator: "/").last == "agent-web.service"
