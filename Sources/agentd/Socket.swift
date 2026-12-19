@@ -177,11 +177,12 @@ enum Clients {
         return getsockopt(connection, SOL_SOCKET, SO_PEERCRED, &credentials, &size) == 0 ? credentials.pid : 0
     }
 
-    /// Whether the person is at the other end: sshd's session carrying the Mac's `ssh -W` (`SocketPeer.viaSSH`). For a
+    /// Whether the person is at the other end: sshd's session carrying the Mac's `ssh -W` (`SocketPeer.viaSSH`), or
+    /// the chat page that systemd runs, which signs the owner in itself (`SocketPeer.chatPage`). For a
     /// check, `AGENT_PERSON_NAME` names a process name that counts as the person too.
     private static func person(_ connection: Int32) -> Bool {
         let pid = peer(connection)
-        if SocketPeer.viaSSH(pid) { return true }
+        if SocketPeer.viaSSH(pid) || SocketPeer.chatPage(pid) { return true }
         let env = ProcessInfo.processInfo.environment
         // Checks only: their agentd has a socket of its own (`AGENT_SOCKET`); the service's never honors it.
         if env["AGENT_SOCKET"]?.isEmpty == false, let name = env["AGENT_PERSON_NAME"], !name.isEmpty { return SocketPeer.name(pid) == name }
@@ -220,6 +221,11 @@ enum Clients {
     ///   `retry` how many seconds later its next message tries the wanted model again. `{"ok": {"<id>": true, …}}`.
     /// - `{"screen": "<id>"}`, `{"answer": "<id>", "seen": …, "answers": […]}`, `{"press": "<id>", "key": …}`: the
     ///   question a conversation waits on, and the owner's answer to it.
+    /// - `{"send": "<id>", "text": "<words>", "uuid": "<client id>"}`: the owner's message from the chat page,
+    ///   `{"ok": …}`. Only the owner may send this way (`person`).
+    ///
+    /// A watcher also hears `{"type": "agent_home_said", "text": …}` when a home turn ends with words, and
+    /// `{"type": "agent_home_asked", "text": …}` when home starts to wait on a question: the chat page pushes them.
     private static func take(_ connection: Int32) {
         defer { close(connection) }
         wait(connection, SO_RCVTIMEO, seconds: patience.hello)
@@ -340,6 +346,17 @@ enum Clients {
             }
             guard let key = (hello["key"] as? String).flatMap(RemoteKey.init(rawValue:)) else { return answer(["ok": false]) }
             return answer(["ok": sessions.press(RemotePress(key: key, seen: hello["seen"] as? String, dialog: true), in: id)])
+        }
+        if let id = hello["send"] as? String {
+            // The person's words from the chat page, which signed them in: one message, no stream to hold.
+            guard person(connection) else {
+                say("send tab=\(id) refused: \(sessions.sender(of: peer(connection))) is not the person")
+                return answer(["ok": false])
+            }
+            guard let text = hello["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  text.count <= 20000 else { return answer(["ok": false, "error": "1 to 20000 characters"]) }
+            let uuid = (hello["uuid"] as? String).flatMap { UUID(uuidString: $0) != nil ? $0.lowercased() : nil }
+            return answer(["ok": sessions.send(text, to: id, uuid: uuid)])
         }
         if let id = hello["rewind"] as? String { return answer(["ok": sessions.rewind(id, to: hello["at"] as? String ?? "")]) }
         let out: @Sendable (Data) -> Bool = { write(connection, $0) }

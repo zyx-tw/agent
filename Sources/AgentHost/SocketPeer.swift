@@ -17,6 +17,35 @@ public enum SocketPeer {
         return parent.uid == 0 && parent.name.hasPrefix("sshd")
     }
 
+    /// Whether process `pid` is the chat page that systemd runs for this user: the `agent-web` binary beside this
+    /// one, run by this user, in the cgroup of `agent-web.service`. A tab may start that binary too, but never in
+    /// that unit's cgroup. The page signs the owner in with a code that only an ssh session can make
+    /// (`underSSH`), and passes on only what a signed-in browser sends.
+    public static func chatPage(_ pid: Int32, proc: String = "/proc", binary: String? = nil, uid: UInt32 = getuid()) -> Bool {
+        guard pid > 1, let mine = status(read("\(proc)/\(pid)/status")), mine.uid == uid else { return false }
+        let wanted = binary ?? URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath()
+            .deletingLastPathComponent().appendingPathComponent("agent-web").path
+        guard let exe = try? FileManager.default.destinationOfSymbolicLink(atPath: "\(proc)/\(pid)/exe"), exe == wanted,
+              let group = read("\(proc)/\(pid)/cgroup") else { return false }
+        // cgroup v2: one line, `0::/user.slice/…/agent-web.service`.
+        return group.split(separator: "\n").contains { line in
+            line.hasPrefix("0::") && line.split(separator: "/").last == "agent-web.service"
+        }
+    }
+
+    /// Whether process `pid` runs in an ssh session of this user: it or a process above it is sshd's session
+    /// process (`viaSSH`). A tab's processes descend from agentd, never from sshd, and none can move under it.
+    public static func underSSH(_ pid: Int32, proc: String = "/proc") -> Bool {
+        var current = pid
+        for _ in 0..<64 {
+            guard current > 1 else { return false }
+            if viaSSH(current, proc: proc) { return true }
+            guard let next = status(read("\(proc)/\(current)/status"))?.ppid else { return false }
+            current = next
+        }
+        return false
+    }
+
     /// A `/proc/<pid>/status`'s name, parent and real uid.
     static func status(_ text: String?) -> (name: String, ppid: Int32, uid: UInt32)? {
         guard let text else { return nil }

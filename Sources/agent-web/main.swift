@@ -1,5 +1,7 @@
-// agent-web: the chat page for the agent's owner. It serves the page, signs the owner in with a one-time code from
-// this host, passes messages to the daemon over its socket, and sends the agent's words as Web Push.
+// agent-web: the chat page for the agent's owner. It serves the page, signs the owner in with a one-time code made
+// in an ssh session on this host, passes messages to agentd over its socket, and sends the agent's words as Web Push.
+// systemd runs it as the user service `agent-web.service`; agentd trusts it as the owner only there.
+import AgentHost
 import AgentKit
 import AgentWeb
 import Foundation
@@ -14,24 +16,18 @@ let environment = ProcessInfo.processInfo.environment
 let configFile = environment["AGENT_CONFIG"] ?? (NSHomeDirectory() + "/.config/agent/config.json")
 let config: WebConfig
 do { config = try WebConfig.read(configFile) } catch { fail("\(error)") }
+let control = (config.socket as NSString).deletingLastPathComponent + "/agent-web.sock"
 
-let store: Store
-do { store = try Store(folder: URL(fileURLWithPath: config.state).appendingPathComponent("web")) } catch {
-    fail("cannot write \(config.state)/web: \(error)")
-}
-
-let arguments = Array(CommandLine.arguments.dropFirst())
-switch arguments.first {
+switch CommandLine.arguments.dropFirst().first {
 case "code":
-    // Shown once: the owner types it into the page on the phone.
-    do {
-        let code = try await store.newCode()
-        print("Sign-in code: \(code)\nType it into the chat page within 10 minutes. It works once.")
-    } catch { fail("\(error)") }
+    guard let answer = Control.ask(path: control, ["code": true]) else { fail("the chat page does not run: systemctl --user start agent-web") }
+    guard let code = answer["code"] as? String else { fail(answer["error"] as? String ?? "no code") }
+    print("Sign-in code: \(code)\nType it into the chat page within 10 minutes. It works once.")
     exit(0)
 case "sign-out":
-    do { try await store.signOutAll() } catch { fail("\(error)") }
-    print("Signed out every browser. Notifications are off until you sign in again.")
+    guard let answer = Control.ask(path: control, ["signOut": true]) else { fail("the chat page does not run") }
+    guard answer["ok"] as? Bool == true else { fail(answer["error"] as? String ?? "not signed out") }
+    print("Signed out every browser. Notifications stay off until you sign in again.")
     exit(0)
 case nil, "serve":
     break
@@ -39,12 +35,23 @@ default:
     fail("usage: agent-web [serve | code | sign-out]")
 }
 
-// Where the page's files are: beside the binary in a build, under share/ once installed.
-let binary = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent()
-let files = environment["AGENT_WEB_FILES"] ?? [
+let store: Store
+do { store = try Store(folder: URL(fileURLWithPath: config.state).appendingPathComponent("web")) } catch {
+    fail("cannot write \(config.state)/web: \(error)")
+}
+
+// Where the page's files are: under share/ once installed, in the repo in a build.
+let binary = URL(fileURLWithPath: "/proc/self/exe").resolvingSymlinksInPath().deletingLastPathComponent()
+let found = environment["AGENT_WEB_FILES"] ?? [
     binary.appendingPathComponent("../share/agent/web").standardized.path,
     binary.appendingPathComponent("../../../web").standardized.path,
-].first { FileManager.default.fileExists(atPath: $0 + "/index.html") } ?? fail("cannot find the page's files; set AGENT_WEB_FILES")
+].first { FileManager.default.fileExists(atPath: $0 + "/index.html") }
+guard let files = found else { fail("cannot find the page's files; set AGENT_WEB_FILES") }
+
+// A code only for the owner in an ssh session: a tab's programs descend from agentd, never from sshd.
+do {
+    try Control.serve(path: control, store: store) { pid, uid in uid == getuid() && SocketPeer.underSSH(pid) }
+} catch { fail("cannot listen on \(control)") }
 
 let daemon = Daemon(path: config.socket)
 let chat = Chat(daemon: daemon) { text in
@@ -53,18 +60,14 @@ let chat = Chat(daemon: daemon) { text in
 }
 let hub = Hub()
 let pusher = Pusher(store: store, name: config.name)
-let watch = Watch()
 
-// Any line about the main conversation tells open pages to read it again.
+// Any line about the home conversation tells open pages to read it again.
 daemon.follow({ (try? await chat.home())?["id"].map { ["attach": $0] } }) { _ in
     Task { await hub.tell("change") }
 }
-daemon.follow({
-    guard let id = (try? await chat.home())?["id"] as? String else { return nil }
-    watch.follow(home: id)
-    return ["watch": true]
-}) { line in
-    guard let words = watch.push(for: line, name: config.name) else { return }
+// The words a home turn ends with, and the questions it asks, become notifications.
+daemon.follow({ ["watch": true] }) { line in
+    guard let words = Watch.push(for: line) else { return }
     Task {
         await hub.tell("change")
         await pusher.push(words)

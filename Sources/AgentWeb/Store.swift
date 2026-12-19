@@ -32,6 +32,7 @@ public actor Store {
     let folder: URL
     let now: @Sendable () -> Date
     private var saved = Saved()
+    private var code: Code?
 
     /// The push key: made on first use, then kept.
     public nonisolated let pushKey: P256.Signing.PrivateKey
@@ -55,31 +56,30 @@ public actor Store {
 
     // MARK: Sign-in
 
-    /// A new sign-in code, shown once to the owner on the host. It replaces any code made before.
-    public func newCode() throws -> String {
+    /// A new sign-in code, shown once to the owner in an ssh session (`Control`). It replaces any code made before,
+    /// and lives only in this process: no file holds it for a program on the host to read or write.
+    public func newCode() -> String {
         let letters = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
         var generator = SystemRandomNumberGenerator()
         let raw = String((0..<8).map { _ in letters.randomElement(using: &generator)! })
-        let code = Code(hash: Self.hash(raw), expires: now().addingTimeInterval(Self.codeLife), tries: 0)
-        try Self.write(try Self.encoder.encode(code), to: folder.appendingPathComponent("code.json"))
+        code = Code(hash: Self.hash(raw), expires: now().addingTimeInterval(Self.codeLife), tries: 0)
         return raw.prefix(4) + "-" + raw.suffix(4)
     }
 
     /// A session token for a browser that typed the right code, or nil. A right code works once; a wrong one counts.
     public func signIn(code typed: String) throws -> String? {
-        let file = folder.appendingPathComponent("code.json")
-        guard let data = try? Data(contentsOf: file), var code = try? Self.decoder.decode(Code.self, from: data) else { return nil }
-        guard code.expires > now(), code.tries < Self.codeTries else {
-            try? FileManager.default.removeItem(at: file)
+        guard var current = code else { return nil }
+        guard current.expires > now(), current.tries < Self.codeTries else {
+            code = nil
             return nil
         }
         let cleaned = typed.uppercased().filter { $0.isLetter || $0.isNumber }
-        guard Self.same(Self.hash(cleaned), code.hash) else {
-            code.tries += 1
-            try Self.write(try Self.encoder.encode(code), to: file)
+        guard Self.same(Self.hash(cleaned), current.hash) else {
+            current.tries += 1
+            code = current
             return nil
         }
-        try? FileManager.default.removeItem(at: file)
+        code = nil
         let token = Base64URL.encode(WebPush.random(32))
         saved.sessions[Self.hash(token)] = Session(created: now(), seen: now())
         try save()
