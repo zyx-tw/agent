@@ -81,6 +81,6 @@ systemctl --user restart agent.service agent-web.service
 cat <<MSG
 install: done. Claude Code $pin is installed and does not update itself.
 Next, if you have not yet: run \`cd <paths.projects, ~/src by default> && claude\` once, finish its setup,
-sign in and trust that folder, then /exit. Every conversation starts there.
+log in and trust that folder, then /exit. Every conversation starts there.
 The daemon waits until then: journalctl --user -u agent -f
 MSG

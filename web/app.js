@@ -1,10 +1,38 @@
 // The chat page: sign in with a code from the host, talk to the agent, answer its questions, get its words as
-// notifications. Plain DOM, no build step.
+// notifications. No build step: the components come from the ui.zyx.tw kit (kit.js), the colors from theme.css.
 "use strict";
 
+const { html, mount, ui, React } = Zyx;
 const $ = (id) => document.getElementById(id);
-const state = { name: "", rows: [], pending: [], card: null, working: false, events: null, loading: false, again: false, heard: 0 };
+const state = {
+  screen: "loading", name: "", rows: [], pending: [], card: null, working: false, problem: "",
+  events: null, loading: false, again: false, heard: 0,
+  code: "", signingIn: false, signInError: "", notify: false, picked: {}, busy: false, draft: "", stick: true,
+};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---- Words, in the browser's language: Traditional Chinese or English.
+
+const zh = /^zh/i.test(navigator.language || "");
+document.documentElement.lang = zh ? "zh-Hant" : "en";
+const words = zh ? {
+  signIn: "登入", signingIn: "登入中…", codeLabel: "登入碼",
+  wrongCode: "登入碼錯了，或已經過期。", noConnection: "連不上網路。檢查網路後再試一次。", signInFailed: "登入失敗，再試一次。",
+  offline: "沒有網路連線。", retry: "再試一次", message: "訊息", send: "傳送", answer: "送出", signOut: "登出",
+  hello: (n) => `跟 ${n} 打聲招呼。`, thinking: "思考中", notSent: "沒送出，點一下再送。", waiting: "等網路恢復再送",
+  notify: (n) => `${n} 回覆時通知你？`, turnOn: "開啟", notNow: "先不要",
+  onHost: (n, t) => `${n} 在主機上等你處理「${t}」。`, waitsOnHost: (n) => `${n} 在主機上等你。`,
+  notRunning: (n) => `${n} 沒有在執行。`, problem: "出了點問題，再試一次。",
+} : {
+  signIn: "Login", signingIn: "Logging in…", codeLabel: "Login code",
+  wrongCode: "That code is wrong or has expired.", noConnection: "No connection. Check the network and try again.",
+  signInFailed: "Login failed. Try again.",
+  offline: "No connection.", retry: "Try again", message: "Message", send: "Send", answer: "Send", signOut: "Logout",
+  hello: (n) => `Say hello to ${n}.`, thinking: "Thinking", notSent: "Not sent. Tap to send again.", waiting: "Sends when the network is back",
+  notify: (n) => `Get a notification when ${n} answers?`, turnOn: "Turn on", notNow: "Not now",
+  onHost: (n, t) => `${n} asks for “${t}” on the host.`, waitsOnHost: (n) => `${n} waits for you on the host.`,
+  notRunning: (n) => `${n} is not running.`, problem: "Something went wrong. Try again.",
+};
 
 async function api(path, options = {}) {
   const init = { method: options.method || "GET", headers: {}, credentials: "same-origin" };
@@ -27,36 +55,263 @@ async function api(path, options = {}) {
   return { status: response.status, data };
 }
 
+// ---- Drawing: the whole screen is drawn from `state`; paint() draws it again.
+
+function paint() {
+  const list = $("messages");
+  state.stick = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  document.title = state.name || words.signIn;
+  mount(html`<${App} />`, $("app"));
+}
+
+function App() {
+  // After every draw: keep the end of the conversation in view when it was in view.
+  React.useLayoutEffect(() => { if (state.stick) scrollToEnd(); });
+  if (state.screen === "login") return signInScreen();
+  if (state.screen === "offline") return offlineScreen();
+  if (state.screen === "chat") return chatScreen();
+  return html`<main id="loading" className="center"><${ui.Spinner} /></main>`;
+}
+
+function signInScreen() {
+  return html`
+    <main id="login" className="center">
+      <form className="flex w-full flex-col gap-4" onSubmit=${signIn} autoComplete="off">
+        <h1 className="text-title font-medium text-center">${state.name || words.signIn}</h1>
+        <${ui.CodeInput} id="code" aria-label=${words.codeLabel} required maxLength=${64} autoFocus
+          match=${/[A-Z0-9]{4}-?[A-Z0-9]{4}/} value=${state.code}
+          onValueChange=${(value) => { state.code = value; paint(); }} />
+        <${ui.Button} type="submit" disabled=${state.signingIn}>
+          ${state.signingIn ? html`<${ui.Spinner} />${words.signingIn}` : words.signIn}
+        </${ui.Button}>
+        <p id="login-error" role="alert" className="text-center text-destructive">${state.signInError}</p>
+      </form>
+    </main>`;
+}
+
+function offlineScreen() {
+  return html`
+    <main id="offline" className="center">
+      <div className="flex flex-col items-center gap-4">
+        <p className="text-muted-foreground">${words.offline}</p>
+        <${ui.Button} variant="outline" onClick=${() => start()}>${words.retry}</${ui.Button}>
+      </div>
+    </main>`;
+}
+
+function chatScreen() {
+  const ask = state.card && (state.card.kind === "question" || state.card.kind === "choice");
+  return html`
+    <main id="chat">
+      <header className="flex items-center justify-between gap-2">
+        <h1 id="name" className="text-body font-medium truncate">${state.name}</h1>
+        <${ui.Button} variant="ghost" className="text-muted-foreground" onClick=${signOut}>${words.signOut}</${ui.Button}>
+      </header>
+      <div id="messages" aria-live="polite">
+        <div className="column">${transcript()}</div>
+      </div>
+      <div id="dock" className="column flex flex-col gap-2">
+        ${state.notify && html`
+          <${ui.Banner} id="notify">
+            <${ui.BannerText}>${words.notify(state.name)}</${ui.BannerText}>
+            <${ui.BannerActions}>
+              <${ui.Button} onClick=${notifyOn}>${words.turnOn}</${ui.Button}>
+              <${ui.Button} variant="ghost" onClick=${notifyLater}>${words.notNow}</${ui.Button}>
+            </${ui.BannerActions}>
+          </${ui.Banner}>`}
+        ${state.card && !ask && html`
+          <p id="card" className="text-muted-foreground">
+            ${state.card.text ? words.onHost(state.name, state.card.text) : words.waitsOnHost(state.name)}
+          </p>`}
+        ${ask ? card() : composer()}
+      </div>
+    </main>`;
+}
+
+function transcript() {
+  const items = state.rows.map((row, i) => message(row.role === "owner", row.text, `r${i}`));
+  for (const p of state.pending) {
+    items.push(html`
+      <${ui.Message} key=${p.id} align="end" className=${p.failed ? "failed" : "pending"}
+        onClick=${p.failed ? () => send(p.text, p) : undefined}>
+        <${ui.MessageContent}><${ui.Bubble}>${p.text}</${ui.Bubble}></${ui.MessageContent}>
+        <${ui.MessageFooter} className=${p.failed ? "text-destructive" : ""}>
+          ${p.failed ? words.notSent : !p.sending && !p.accepted ? words.waiting : ""}
+        </${ui.MessageFooter}>
+      </${ui.Message}>`);
+  }
+  if (state.working) {
+    items.push(html`
+      <${ui.Message} key="working" className="working">
+        <${ui.MessageContent}>
+          <${ui.Bubble} variant="ghost" className="flex items-center gap-2 text-muted-foreground">
+            <${ui.Spinner} />${words.thinking}
+          </${ui.Bubble}>
+        </${ui.MessageContent}>
+      </${ui.Message}>`);
+  }
+  if (state.problem) items.push(html`<p key="problem" className="problem text-destructive">${state.problem}</p>`);
+  if (!items.length) return html`<p className="empty text-muted-foreground text-center">${words.hello(state.name)}</p>`;
+  return html`<${ui.MessageGroup}>${items}</${ui.MessageGroup}>`;
+}
+
+function message(mine, text, key) {
+  return html`
+    <${ui.Message} key=${key} align=${mine ? "end" : "start"} className=${mine ? "owner" : "agent"}>
+      <${ui.MessageContent}>
+        <${ui.Bubble} variant=${mine ? "muted" : "ghost"} className="prose">${markdown(text)}</${ui.Bubble}>
+      </${ui.MessageContent}>
+    </${ui.Message}>`;
+}
+
+function composer() {
+  return html`
+    <${ui.Composer} id="compose" onSubmit=${submit}>
+      <${ui.ComposerInput} id="text" aria-label=${words.message} placeholder=${words.message}
+        defaultValue=${state.draft} onInput=${(event) => { state.draft = event.target.value; }} />
+      <${ui.ComposerSend} id="send" aria-label=${words.send} />
+    </${ui.Composer}>`;
+}
+
+function scrollToEnd() {
+  const list = $("messages");
+  if (list) list.scrollTop = list.scrollHeight;
+}
+
+// ---- Markdown: paragraphs, code, bold, links. Built as elements, never as HTML.
+
+function markdown(text) {
+  const nodes = [];
+  const parts = text.split(/```[^\n]*\n?([\s\S]*?)```/g);
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) {
+      nodes.push(html`<pre key=${`c${i}`}><code>${part.replace(/\n$/, "")}</code></pre>`);
+      return;
+    }
+    part.split(/\n{2,}/).forEach((raw, j) => {
+      const block = raw.replace(/^\n+|\n+$/g, "");
+      if (!block.trim()) return;
+      const lines = [];
+      block.split("\n").forEach((line, n) => {
+        if (n) lines.push(html`<br key=${`b${n}`} />`);
+        lines.push(...inline(line, n));
+      });
+      nodes.push(html`<p key=${`p${i}-${j}`}>${lines}</p>`);
+    });
+  });
+  return nodes;
+}
+
+function inline(line, row) {
+  const out = [];
+  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\(https?:\/\/[^\s)]+\))|(https?:\/\/[^\s<]+[^\s<.,;:!?)\]])/g;
+  let last = 0;
+  for (const m of line.matchAll(pattern)) {
+    const key = `${row}-${m.index}`;
+    if (m.index > last) out.push(line.slice(last, m.index));
+    const token = m[0];
+    if (m[1]) out.push(html`<code key=${key}>${token.slice(1, -1)}</code>`);
+    else if (m[2]) out.push(html`<strong key=${key}>${token.slice(2, -2)}</strong>`);
+    else {
+      const label = m[3] ? token.slice(1, token.indexOf("](")) : token;
+      const href = m[3] ? token.slice(token.indexOf("](") + 2, -1) : token;
+      out.push(html`<a key=${key} href=${href} target="_blank" rel="noopener noreferrer">${label}</a>`);
+    }
+    last = m.index + token.length;
+  }
+  if (last < line.length) out.push(line.slice(last));
+  return out;
+}
+
+// ---- Cards: a question with options, or a choice such as a permission. Either takes the composer's place.
+
+function card() {
+  const c = state.card;
+  if (c.kind === "choice") {
+    return html`
+      <${ui.ChoiceCard} id="card">
+        <${ui.ChoiceCardDetail}>${c.text}</${ui.ChoiceCardDetail}>
+        <${ui.ChoiceList}>
+          ${c.choices.map((choice) => html`
+            <${ui.ChoiceOption} key=${choice.key} label=${choice.label} disabled=${state.busy}
+              onClick=${() => press(choice.key, c.seen)} />`)}
+        </${ui.ChoiceList}>
+      </${ui.ChoiceCard}>`;
+  }
+  const single = c.questions.length === 1 && !c.questions[0].multi;
+  const picked = state.picked[c.seen] || (state.picked[c.seen] = c.questions.map(() => []));
+  const pick = (i, q, label) => {
+    const list = picked[i];
+    if (!q.multi) picked[i] = list[0] === label ? [] : [label];
+    else picked[i] = list.includes(label) ? list.filter((x) => x !== label) : [...list, label];
+    paint();
+  };
+  return html`
+    <${ui.ChoiceCard} id="card">
+      ${c.questions.map((q, i) => html`
+        <${ui.ChoiceQuestion} key=${i}>
+          <${ui.ChoiceCardTitle}>${q.question}</${ui.ChoiceCardTitle}>
+          <${ui.ChoiceList} single=${!single && !q.multi}>
+            ${q.options.map((option) => html`
+              <${ui.ChoiceOption} key=${option.label} disabled=${state.busy}
+                label=${option.label.replace(/\s*\(Recommended\)$/, "")} description=${option.description}
+                multiple=${!!q.multi} pressed=${single ? undefined : picked[i].includes(option.label)}
+                onClick=${() => (single ? answer([option.label], c.seen) : pick(i, q, option.label))} />`)}
+          </${ui.ChoiceList}>
+        </${ui.ChoiceQuestion}>`)}
+      ${!single && html`
+        <${ui.ChoiceCardActions}>
+          <${ui.Button} disabled=${state.busy || picked.some((list) => !list.length)}
+            onClick=${() => answer(picked.map((list) => list.join(", ")), c.seen)}>${words.answer}</${ui.Button}>
+        </${ui.ChoiceCardActions}>`}
+    </${ui.ChoiceCard}>`;
+}
+
+async function answer(answers, seen) {
+  state.busy = true;
+  paint();
+  await api("/api/answer", { method: "POST", body: { seen, answers } }).catch(() => ({ status: 0 }));
+  state.busy = false;
+  load();
+}
+
+async function press(key, seen) {
+  state.busy = true;
+  paint();
+  await api("/api/press", { method: "POST", body: { seen, key } }).catch(() => ({ status: 0 }));
+  state.busy = false;
+  load();
+}
+
 // ---- Sign-in
 
 function showSignIn() {
   if (state.events) { state.events.close(); state.events = null; }
-  $("offline").hidden = true;
-  $("chat").hidden = true;
-  $("sign-in").hidden = false;
-  $("code").focus();
+  state.screen = "login";
+  paint();
+  // The Home Screen icon's name, for the title.
+  if (!state.name) {
+    fetch("/manifest.webmanifest").then((r) => r.json()).then((m) => { state.name = m.name || ""; paint(); }).catch(() => {});
+  }
 }
 
-$("sign-in-form").addEventListener("submit", async (event) => {
+async function signIn(event) {
   event.preventDefault();
-  const button = event.submitter || $("sign-in-form").querySelector("button");
-  button.disabled = true;
-  $("sign-in-error").textContent = "";
-  let { status } = await api("/api/sign-in", { method: "POST", body: { code: code($("code").value) }, retry: true }).catch(() => ({ status: 0 }));
+  state.signingIn = true;
+  state.signInError = "";
+  paint();
+  let { status } = await api("/api/sign-in", { method: "POST", body: { code: code(state.code) }, retry: true }).catch(() => ({ status: 0 }));
   // A sign-in that arrived but whose answer was lost has used the code: the session cookie tells.
   if (status !== 200) status = (await api("/api/chat").catch(() => ({ status: 0 }))).status === 200 ? 200 : status;
-  button.disabled = false;
+  state.signingIn = false;
   if (status === 200) {
-    $("code").value = "";
+    state.code = "";
     start();
-  } else if (status === 401) {
-    $("sign-in-error").textContent = "That code is wrong or has expired.";
-  } else if (status === 0) {
-    $("sign-in-error").textContent = "No connection. Check the network and try again.";
-  } else {
-    $("sign-in-error").textContent = "Sign-in failed. Try again.";
+    return;
   }
-});
+  state.signInError = status === 401 ? words.wrongCode : status === 0 ? words.noConnection : words.signInFailed;
+  paint();
+}
 
 /** The code in what was typed or pasted: "abcd-2345", "ABCD2345" or a whole line that holds it. */
 function code(typed) {
@@ -64,34 +319,30 @@ function code(typed) {
   return found ? found[found.length - 1] : typed;
 }
 
-$("code").addEventListener("paste", (event) => {
-  const text = event.clipboardData?.getData("text");
-  if (!text) return;
-  event.preventDefault();
-  $("code").value = code(text);
-});
+async function signOut() {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  const subscription = await registration?.pushManager?.getSubscription();
+  if (subscription) {
+    await api("/api/push", { method: "DELETE", body: { endpoint: subscription.endpoint } }).catch(() => {});
+    await subscription.unsubscribe().catch(() => {});
+  }
+  await api("/api/sign-out", { method: "POST" }).catch(() => {});
+  state.notify = false;
+  showSignIn();
+}
 
 // ---- Chat
 
-function showOffline() {
-  $("sign-in").hidden = true;
-  $("chat").hidden = true;
-  $("offline").hidden = false;
-}
-
-$("retry").addEventListener("click", () => start());
-window.addEventListener("online", () => { if (!$("offline").hidden) start(); });
+window.addEventListener("online", () => { if (state.screen === "offline") start(); });
 
 async function start() {
   const ok = await load();
   if (!ok) return;
-  $("offline").hidden = true;
-  $("sign-in").hidden = true;
-  $("chat").hidden = false;
+  state.screen = "chat";
+  paint();
   listen();
   offerNotifications();
   clearBadge();
-  scrollToEnd();
 }
 
 /** Reads the conversation; one read at a time, and one more if something changed meanwhile. */
@@ -101,7 +352,12 @@ async function load() {
   try {
     const { status, data } = await api("/api/chat");
     if (status === 401) { showSignIn(); return false; }
-    if (status !== 200) { showProblem(data.error || "Something went wrong. Try again."); return true; }
+    if (status !== 200) {
+      state.problem = status === 503 ? words.notRunning(state.name) : words.problem;
+      paint();
+      return true;
+    }
+    state.problem = "";
     state.name = data.name;
     state.rows = data.messages || [];
     state.working = !!data.working;
@@ -110,208 +366,20 @@ async function load() {
     const ids = new Set(state.rows.filter((r) => r.role === "owner").map((r) => r.sent));
     state.pending = state.pending.filter((p) => !ids.has(p.id));
     keepPending();
-    draw();
+    if (state.screen === "chat") paint();
     resend();
     return true;
   } catch {
     // Nothing shown yet: the whole screen says so, and tries again when the network is back.
-    if (!state.name) { showOffline(); return false; }
-    showProblem("No connection. Check the network and try again.");
+    if (state.screen !== "chat") { state.screen = "offline"; paint(); return false; }
+    // A problem goes under the conversation; what was already there stays.
+    state.problem = words.noConnection;
+    paint();
     return true;
   } finally {
     state.loading = false;
     if (state.again) { state.again = false; setTimeout(load, 50); }
   }
-}
-
-/** A problem goes under the conversation; what was already there stays. */
-function showProblem(text) {
-  draw();
-  $("messages").append(item("problem", text));
-}
-
-function draw() {
-  document.title = state.name;
-  $("name").textContent = state.name;
-  $("notify-name").textContent = state.name;
-  const list = $("messages");
-  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-  const items = state.rows.map((row) => item(row.role, null, row.text));
-  for (const p of state.pending) {
-    const li = item("owner", null, p.text);
-    li.classList.add(p.failed ? "failed" : "pending");
-    if (p.failed) {
-      li.title = "Not sent. Tap to send again.";
-      li.addEventListener("click", () => send(p.text, p));
-    }
-    items.push(li);
-  }
-  if (state.working) items.push(item("typing", "…"));
-  if (!items.length) items.push(item("empty", `Say hello to ${state.name}.`));
-  list.replaceChildren(...items);
-  drawCard();
-  if (atEnd) scrollToEnd();
-}
-
-function item(kind, text, markdown) {
-  const li = document.createElement("li");
-  li.className = kind;
-  if (markdown !== undefined && markdown !== null) li.append(...render(markdown));
-  else li.textContent = text;
-  return li;
-}
-
-function scrollToEnd() {
-  const list = $("messages");
-  list.scrollTop = list.scrollHeight;
-}
-
-// ---- Markdown: paragraphs, code, bold, italics, links. Built as DOM nodes, never as HTML.
-
-function render(text) {
-  const nodes = [];
-  const parts = text.split(/```[^\n]*\n?([\s\S]*?)```/g);
-  parts.forEach((part, i) => {
-    if (i % 2 === 1) {
-      const pre = document.createElement("pre");
-      const code = document.createElement("code");
-      code.textContent = part.replace(/\n$/, "");
-      pre.append(code);
-      nodes.push(pre);
-      return;
-    }
-    for (const raw of part.split(/\n{2,}/)) {
-      const block = raw.replace(/^\n+|\n+$/g, "");
-      if (!block.trim()) continue;
-      const p = document.createElement("p");
-      block.split("\n").forEach((line, n) => {
-        if (n) p.append(document.createElement("br"));
-        p.append(...inline(line));
-      });
-      nodes.push(p);
-    }
-  });
-  return nodes;
-}
-
-function inline(line) {
-  const out = [];
-  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\(https?:\/\/[^\s)]+\))|(https?:\/\/[^\s<]+[^\s<.,;:!?)\]])/g;
-  let last = 0;
-  for (const m of line.matchAll(pattern)) {
-    if (m.index > last) out.push(document.createTextNode(line.slice(last, m.index)));
-    const token = m[0];
-    if (m[1]) {
-      const code = document.createElement("code");
-      code.textContent = token.slice(1, -1);
-      out.push(code);
-    } else if (m[2]) {
-      const b = document.createElement("strong");
-      b.textContent = token.slice(2, -2);
-      out.push(b);
-    } else {
-      const label = m[3] ? token.slice(1, token.indexOf("](")) : token;
-      const href = m[3] ? token.slice(token.indexOf("](") + 2, -1) : token;
-      const a = document.createElement("a");
-      a.textContent = label;
-      a.href = href;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      out.push(a);
-    }
-    last = m.index + token.length;
-  }
-  if (last < line.length) out.push(document.createTextNode(line.slice(last)));
-  return out;
-}
-
-// ---- Cards: a question with options, a choice such as a permission, or a pointer to the terminal.
-
-function drawCard() {
-  const box = $("card");
-  const card = state.card;
-  if (!card) { box.hidden = true; box.replaceChildren(); box.dataset.seen = ""; return; }
-  // The same card stays as it is, with what the owner has picked so far.
-  if (box.dataset.seen === (card.seen || card.kind) && !box.hidden) return;
-  box.dataset.seen = card.seen || card.kind;
-  box.hidden = false;
-  if (card.kind === "question") box.replaceChildren(...questionCard(card));
-  else if (card.kind === "choice") box.replaceChildren(...choiceCard(card));
-  else {
-    const p = document.createElement("p");
-    p.textContent = card.text ? `${state.name} asks for “${card.text}” on the host.` : `${state.name} waits for you on the host.`;
-    box.replaceChildren(p);
-  }
-}
-
-function questionCard(card) {
-  const picked = card.questions.map(() => new Set());
-  const nodes = [];
-  const done = document.createElement("button");
-  done.className = "done";
-  done.textContent = "Send";
-  const single = card.questions.length === 1 && !card.questions[0].multi;
-  card.questions.forEach((q, i) => {
-    const wrap = document.createElement("div");
-    wrap.className = "question";
-    if (q.header) { const h = document.createElement("h2"); h.textContent = q.header; wrap.append(h); }
-    const p = document.createElement("p");
-    p.textContent = q.question;
-    const choices = document.createElement("div");
-    choices.className = "choices";
-    for (const option of q.options) {
-      const b = document.createElement("button");
-      b.setAttribute("aria-pressed", "false");
-      b.append(option.label.replace(/\s*\(Recommended\)$/, ""));
-      if (option.description) { const s = document.createElement("small"); s.textContent = option.description; b.append(s); }
-      b.addEventListener("click", () => {
-        if (single) return answer([option.label], card.seen, b);
-        if (!q.multi) { picked[i].clear(); choices.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", "false")); }
-        if (picked[i].has(option.label)) picked[i].delete(option.label); else picked[i].add(option.label);
-        b.setAttribute("aria-pressed", String(picked[i].has(option.label)));
-        done.disabled = picked.some((set) => set.size === 0);
-      });
-      choices.append(b);
-    }
-    wrap.append(p, choices);
-    nodes.push(wrap);
-  });
-  if (!single) {
-    done.disabled = true;
-    done.addEventListener("click", () => answer(picked.map((set) => [...set].join(", ")), card.seen, done));
-    nodes.push(done);
-  }
-  return nodes;
-}
-
-function choiceCard(card) {
-  const pre = document.createElement("pre");
-  pre.textContent = card.text;
-  const choices = document.createElement("div");
-  choices.className = "choices";
-  for (const choice of card.choices) {
-    const b = document.createElement("button");
-    b.textContent = choice.label;
-    b.addEventListener("click", () => press(choice.key, card.seen, b));
-    choices.append(b);
-  }
-  return [pre, choices];
-}
-
-async function answer(answers, seen, button) {
-  button.disabled = true;
-  const { status } = await api("/api/answer", { method: "POST", body: { seen, answers } }).catch(() => ({ status: 0 }));
-  if (status !== 200) button.disabled = false;
-  $("card").dataset.seen = "";
-  load();
-}
-
-async function press(key, seen, button) {
-  button.disabled = true;
-  const { status } = await api("/api/press", { method: "POST", body: { seen, key } }).catch(() => ({ status: 0 }));
-  if (status !== 200) button.disabled = false;
-  $("card").dataset.seen = "";
-  load();
 }
 
 // ---- The screen: the page is as tall as what is visible, so the field stays above the iPhone keyboard.
@@ -320,7 +388,7 @@ function fit() {
   const view = window.visualViewport;
   if (!view) return;
   const list = $("messages");
-  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const atEnd = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
   document.documentElement.style.setProperty("--height", `${Math.round(view.height)}px`);
   document.documentElement.classList.toggle("keyboard", window.innerHeight - view.height > 120);
   if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
@@ -331,35 +399,23 @@ window.visualViewport?.addEventListener("resize", fit);
 window.visualViewport?.addEventListener("scroll", fit);
 fit();
 
+// The status bar takes the theme's page color.
+const tint = document.querySelector('meta[name="theme-color"]');
+const paper = () => { tint.content = getComputedStyle(document.body).backgroundColor; };
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", paper);
+window.addEventListener("load", paper);
+
 // ---- Sending
 
-$("compose").addEventListener("submit", (event) => {
+function submit(event) {
   event.preventDefault();
-  const text = $("text").value.trim();
+  const field = $("text");
+  const text = field.value.trim();
   if (!text) return;
-  $("text").value = "";
-  grow();
+  field.value = "";
+  state.draft = "";
   send(text);
-});
-
-// Tapping send keeps the keyboard up, as a phone's own chat does.
-$("send").addEventListener("mousedown", (event) => event.preventDefault());
-$("send").addEventListener("pointerdown", (event) => { if (document.activeElement === $("text")) event.preventDefault(); });
-
-$("text").addEventListener("keydown", (event) => {
-  // Enter sends on a computer; on a phone the return key makes a new line.
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && matchMedia("(hover: hover)").matches) {
-    event.preventDefault();
-    $("compose").requestSubmit();
-  }
-});
-
-function grow() {
-  const t = $("text");
-  t.style.height = "auto";
-  t.style.height = `${t.scrollHeight + 2}px`;
 }
-$("text").addEventListener("input", grow);
 
 /**
  * Sends a message under its own id. The host takes an id once, so a message whose answer was lost is sent again
@@ -371,8 +427,8 @@ async function send(text, earlier) {
   pending.sending = true;
   if (!earlier) state.pending.push(pending);
   keepPending();
-  draw();
-  scrollToEnd();
+  state.stick = true;
+  paint();
   let status = 0;
   for (let i = 0; i < 3 && status === 0; i++) {
     if (i) await sleep(1000 * i);
@@ -384,6 +440,7 @@ async function send(text, earlier) {
   if (status !== 200 && status !== 0) pending.failed = true;
   if (status === 200) pending.accepted = true;
   keepPending();
+  paint();
   load();
 }
 
@@ -414,13 +471,13 @@ function listen() {
   events.onmessage = (event) => { state.heard = Date.now(); if (event.data !== "ping") load(); };
   events.onerror = () => {
     // The browser tries again by itself; a closed stream after sign-out does not.
-    if (events.readyState === EventSource.CLOSED) setTimeout(() => { if (!$("chat").hidden) listen(); }, 5000);
+    if (events.readyState === EventSource.CLOSED) setTimeout(() => { if (state.screen === "chat") listen(); }, 5000);
   };
   state.events = events;
 }
 
 function wake() {
-  if ($("chat").hidden) return;
+  if (state.screen !== "chat") return;
   load();
   listen();
   clearBadge();
@@ -430,7 +487,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("pageshow", (event) => { if (event.persisted) wake(); });
 window.addEventListener("online", wake);
 setInterval(() => {
-  if (document.visibilityState !== "visible" || $("chat").hidden) return;
+  if (document.visibilityState !== "visible" || state.screen !== "chat") return;
   if (Date.now() - state.heard > 70_000) wake();
   else resend();
 }, 15_000);
@@ -443,46 +500,29 @@ async function clearBadge() {
   for (const n of (await registration?.getNotifications().catch(() => [])) || []) n.close();
 }
 
-// ---- Menu
-
-$("menu").addEventListener("click", () => {
-  const open = $("menu-list").hidden;
-  $("menu-list").hidden = !open;
-  $("menu").setAttribute("aria-expanded", String(open));
-});
-
-$("sign-out").addEventListener("click", async () => {
-  $("menu-list").hidden = true;
-  const registration = await navigator.serviceWorker?.getRegistration();
-  const subscription = await registration?.pushManager?.getSubscription();
-  if (subscription) {
-    await api("/api/push", { method: "DELETE", body: { endpoint: subscription.endpoint } }).catch(() => {});
-    await subscription.unsubscribe().catch(() => {});
-  }
-  await api("/api/sign-out", { method: "POST" }).catch(() => {});
-  showSignIn();
-});
-
 // ---- Notifications. iPhone offers them only once the page is on the Home Screen.
 
 function offerNotifications() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
   if (Notification.permission === "denied" || localStorage.getItem("notify") === "later") return;
   if (Notification.permission === "granted") { subscribe().catch(() => {}); return; }
-  $("notify").hidden = false;
+  state.notify = true;
+  paint();
 }
 
-$("notify-on").addEventListener("click", async () => {
-  $("notify").hidden = true;
+async function notifyOn() {
+  state.notify = false;
+  paint();
   // Asked inside the tap: iPhone asks only then.
   const permission = await Notification.requestPermission();
   if (permission === "granted") await subscribe().catch(() => {});
-});
+}
 
-$("notify-later").addEventListener("click", () => {
-  $("notify").hidden = true;
+function notifyLater() {
+  state.notify = false;
   localStorage.setItem("notify", "later");
-});
+  paint();
+}
 
 async function subscribe() {
   const registration = await navigator.serviceWorker.ready;

@@ -3,51 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#161615" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fdfdfc">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <title>Chat</title>
+  <title></title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/kit.css">
+  <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/app.css">
+  <script src="/kit.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
-<body>
-  <main id="sign-in" hidden>
-    <form id="sign-in-form" autocomplete="off">
-      <h1>Sign in</h1>
-      <input id="code" name="code" inputmode="text" autocapitalize="characters" spellcheck="false"
-             placeholder="Code" aria-label="Sign-in code" autocomplete="one-time-code" maxlength="64" required>
-      <button type="submit">Sign in</button>
-      <p id="sign-in-error" role="alert"></p>
-    </form>
-  </main>
-
-  <main id="offline" hidden>
-    <p>No connection.</p>
-    <button id="retry">Try again</button>
-  </main>
-  <main id="chat" hidden>
-    <header>
-      <h1 id="name"></h1>
-      <button id="menu" class="quiet" aria-label="More" aria-haspopup="menu" aria-expanded="false">⋯</button>
-      <div id="menu-list" role="menu" hidden>
-        <button id="sign-out" role="menuitem">Sign out</button>
-      </div>
-    </header>
-    <section id="notify" hidden>
-      <span>Get a notification when <b id="notify-name"></b> answers?</span>
-      <button id="notify-on">Turn on</button>
-      <button id="notify-later" class="quiet">Not now</button>
-    </section>
-    <ol id="messages" aria-live="polite"></ol>
-    <section id="card" aria-live="polite" hidden></section>
-    <form id="compose">
-      <textarea id="text" rows="1" placeholder="Message" aria-label="Message" enterkeyhint="send"></textarea>
-      <button id="send" type="submit" aria-label="Send">↑</button>
-    </form>
-  </main>
+<body class="font-sans text-body antialiased">
+  <div id="app"></div>
 </body>
 </html>

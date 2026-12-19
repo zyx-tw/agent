@@ -1,7 +1,7 @@
 # ~/.config/systemd/user/agent-web.service: agent-web, the chat page. agentd takes it as the owner only when it runs
 # in this unit, so keep the name.
 [Unit]
-Description=agent: the chat page, with sign-in and notifications
+Description=agent: the chat page, with login and notifications
 After=agent.service
 
 [Service]

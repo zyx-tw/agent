@@ -51,6 +51,29 @@ The page also copes with a phone's network:
 - After the phone sleeps or comes back online, the page reconnects and shows what came meanwhile.
 - With no network at all, the app opens to its own "No connection" screen and tries again when the network is back.
 
+## Change its look
+
+The page's colors and font come from one theme file, `theme.json` beside the page. To use your own, copy it, edit it, and name it in `web.theme` in the config file, then restart `agent-web.service`.
+
+```json
+{
+  "font": "system",
+  "colors": {
+    "light": { "background": "oklch(0.993 0.001 90)", "foreground": "oklch(0.24 0.012 60)" },
+    "dark": { "background": "oklch(0.2 0.004 60)", "foreground": "oklch(0.93 0.004 90)" }
+  }
+}
+```
+
+- `font` is `system` (the phone's own face) or `maple-mono`. The page loads Maple Mono from ui.zyx.tw, so it needs that site to open.
+- `colors.light` and `colors.dark` take `background`, `foreground`, `primary`, `primary-foreground`, `muted`, `muted-foreground`, `destructive`, `border`, `input` and `ring`, each a CSS color. A color left out keeps the page's own.
+- Without `dark`, the page stays light under a dark phone setting.
+- The agent's name on the page and on the Home Screen comes from `name` in the config file.
+
+The page shows its words in Traditional Chinese or English, by the phone's language.
+
+The page's components come from the [ui.zyx.tw](https://ui.zyx.tw) kit. The page keeps its own copy (`kit.js` and `kit.css`), so the Home Screen app opens without a network; `scripts/kit.sh` refreshes it.
+
 ## How it keeps the owner apart
 
 The daemon takes a message as the owner's only from your ssh session or from this page. The page earns that trust in 3 steps:
@@ -70,7 +93,7 @@ Web Push messages are encrypted for your browser (RFC 8291). The push service ca
 | Path | Holds |
 |---|---|
 | `~/.local/bin/agent-web` | The server |
-| `~/.local/share/agent/web/` | The page, its icons and its service worker |
+| `~/.local/share/agent/web/` | The page, its icons, its service worker, its copy of the kit and its theme |
 | `paths.state/web/state.json` | Token hashes of signed-in browsers, push subscriptions |
 | `paths.state/web/push-key` | The host's push key |
 | `$XDG_RUNTIME_DIR/agent-web.sock` | The socket `agent-web code` asks |

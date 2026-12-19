@@ -1,0 +1,29 @@
+{
+  "font": "system",
+  "colors": {
+    "light": {
+      "background": "oklch(0.993 0.001 90)",
+      "foreground": "oklch(0.24 0.012 60)",
+      "primary": "oklch(0.24 0.012 60)",
+      "primary-foreground": "oklch(0.993 0.001 90)",
+      "muted": "oklch(0.962 0.002 90)",
+      "muted-foreground": "oklch(0.5 0.01 70)",
+      "destructive": "oklch(0.577 0.245 27.325)",
+      "border": "oklch(0.24 0.012 60 / 12%)",
+      "input": "oklch(0.24 0.012 60 / 18%)",
+      "ring": "oklch(0.24 0.012 60)"
+    },
+    "dark": {
+      "background": "oklch(0.2 0.004 60)",
+      "foreground": "oklch(0.93 0.004 90)",
+      "primary": "oklch(0.93 0.004 90)",
+      "primary-foreground": "oklch(0.2 0.004 60)",
+      "muted": "oklch(0.27 0.004 60)",
+      "muted-foreground": "oklch(0.72 0.008 70)",
+      "destructive": "oklch(0.7 0.19 25)",
+      "border": "oklch(0.93 0.004 90 / 14%)",
+      "input": "oklch(0.93 0.004 90 / 22%)",
+      "ring": "oklch(0.93 0.004 90)"
+    }
+  }
+}

@@ -12,12 +12,12 @@ public enum SignIn {
     public static func missing(status: Data, settings: Data?, folder: String, email: String?) -> String? {
         let said = (try? JSONSerialization.jsonObject(with: status)) as? [String: Any] ?? [:]
         guard said["loggedIn"] as? Bool == true else {
-            return "Claude Code is not signed in: run `claude` once as this user and sign in."
+            return "Claude Code is not logged in: run `claude` once as this user and log in."
         }
         if let email {
             let signed = (said["email"] as? String) ?? ""
             guard signed.lowercased() == email.lowercased() else {
-                return "Claude Code is signed in as \(signed.isEmpty ? "another account" : signed), not \(email): sign in with `claude auth login`."
+                return "Claude Code is logged in as \(signed.isEmpty ? "another account" : signed), not \(email): log in with `claude auth login`."
             }
         }
         let kept = settings.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]

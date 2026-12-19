@@ -101,7 +101,7 @@ func waitForSignIn(_ config: AgentConfig) {
         let home = given.map { ($0 as NSString).deletingLastPathComponent } ?? FileManager.default.homeDirectoryForCurrentUser.path
         let settings = FileManager.default.contents(atPath: home + "/.claude.json")
         guard let missing = SignIn.missing(status: status, settings: settings, folder: config.projects, email: config.email) else {
-            if told != nil { say("claude: signed in and set up") }
+            if told != nil { say("claude: logged in and set up") }
             return
         }
         if missing != told { say("waiting: \(missing)") }

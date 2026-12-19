@@ -41,6 +41,7 @@ The smallest valid file has `version`, `name` and `owner.name`: see [examples/mi
 | `permissions.allow` | Claude Code permission rules the agent may use without asking, added to its own (for example `Bash(npm test)`). The gates in [safety.md](safety.md) still ask | none |
 | `permissions.privileged` | Let the agent run as a user that can become root: sudo with no password, or the docker, lxd, incus-admin, libvirt or kvm-admin group. The daemon refuses such a user otherwise, and root always | `false` |
 | `web.listen` | Where the chat page (`agent-web`) listens, as `host:port`. A proxy in front gives it HTTPS: see [docs/web.md](web.md) | `127.0.0.1:8790` |
+| `web.theme` | A theme file for the chat page: its colors in light and dark, and its font. See [docs/web.md](web.md) | the page's own `theme.json` |
 | `codex` | Whether home may open Codex tabs. Codex needs its own official login | `false` |
 
 ## Rules
