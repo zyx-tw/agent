@@ -77,6 +77,10 @@ button:disabled { opacity: .4; cursor: default; }
 
 #sign-in-error { min-height: 1.45em; margin: 0; color: var(--danger); }
 
+/* No connection on opening: one line and one button, in the same place. */
+#offline { display: grid; place-content: center; gap: 12px; height: 100%; padding: var(--space); text-align: center; }
+#offline p { margin: 0; color: var(--muted); }
+
 /* Chat: the name on top, the conversation, the field at the bottom. */
 #chat {
   display: flex;
