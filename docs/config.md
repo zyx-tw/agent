@@ -49,7 +49,7 @@ The smallest valid file has `version`, `name` and `owner.name`: see [examples/mi
 - A path may start with `~` for your home folder and may use `$XDG_RUNTIME_DIR`. No other expansion applies.
 - `tasks` needs `owner.github`. Without it, anyone who can label an issue in `tasks.repos` could start a tab.
 - `bypassPermissions` lets the agent run any tool without asking, except at Claude Code's own safety checks, your ask rules and the host's gates. Use it only on a host where the agent may do anything your user can.
-- In every mode the agent asks before it sends mail, deletes data or changes its own setup, and it never reads a credential: [safety.md](safety.md).
+- In every mode the agent asks before it sends mail, deletes data, uses a stored secret or changes its own setup, and its tools refuse to read a credential: [safety.md](safety.md).
 - One host has one owner and one Claude account. The product does not switch between accounts.
 - A change to the format gets a new schema file, `config.v2.schema.json`, and a new `version`.
 

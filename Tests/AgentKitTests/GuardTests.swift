@@ -87,7 +87,7 @@ import Testing
         "kubectl delete pod web-1",
         "terraform destroy -auto-approve",
         "zfs destroy tank/data",
-        "qm destroy 900",
+        "qm destroy 4242",
         "virsh undefine guest",
         "aws s3 rm s3://bucket/key",
         "psql -c 'DROP TABLE users'",
@@ -160,6 +160,30 @@ import Testing
         #expect(!Guard.denyRules.contains { $0.contains(".pub") })
     }
 
+    @Test func aSecretIsUsedOnlyWithTheOwnersYes() {
+        #expect(bash("agent secret run DEMO_TOKEN -- curl -H @- https://api.example.com") == .confirm(Guard.Reason.secret))
+        #expect(bash("cd x && ~/bin/agent secret run A,B -- make deploy") == .confirm(Guard.Reason.secret))
+    }
+
+    // MARK: The chat page's sign-ins
+
+    @Test func theChatPagesSignInsAreNeverReadOrWritten() {
+        let state = "/home/mochi/.local/state/agent"
+        func judge(_ tool: String, _ input: [String: Any]) -> Guard.Verdict {
+            Guard.judge(tool: tool, input: input, cwd: cwd, home: home, state: state)
+        }
+        #expect(refused(judge("Read", ["file_path": state + "/web/state.json"])))
+        #expect(refused(judge("Write", ["file_path": state + "/web/state.json"])))
+        #expect(refused(judge("Bash", ["command": "cat ~/.local/state/agent/web/push-key"])))
+        #expect(refused(judge("Bash", ["command": "python3 edit.py " + state + "/web/state.json"])))
+        // The daemon's own files change only with the owner's yes; reading them passes.
+        #expect(judge("Edit", ["file_path": state + "/tabs.json"]) == .confirm(Guard.Reason.setup))
+        #expect(judge("Bash", ["command": "echo x > ~/.local/state/agent/home.json"]) == .confirm(Guard.Reason.setup))
+        #expect(judge("Bash", ["command": "tail ~/.local/state/agent/agentd.log"]) == .pass)
+        // A project's Claude Code settings could allow what the owner did not.
+        #expect(judge("Write", ["file_path": "/home/mochi/src/app/.claude/settings.local.json"]) == .confirm(Guard.Reason.setup))
+    }
+
     // MARK: The agent's own setup
 
     @Test func theAgentCannotTurnItsOwnGatesOff() {
@@ -182,7 +206,7 @@ import Testing
         "ls -la", "git status", "git push origin topic", "git checkout -b topic", "npm test", "swift build",
         "grep -rn 'rm -rf' src", "echo 'delete me later'", "gh issue view 5", "gh pr create --title 'Remove the old page'",
         "cat README.md", "git commit -m 'Drop old code'", "npm uninstall left-pad", "mkdir -p build && cp a b",
-        "agent report 'done: the tests pass'", "agent secret run DEMO_TOKEN -- curl -H @- https://api.example.com",
+        "agent report 'done: the tests pass'", "agent secret list",
         "agent job build -- make all", "curl https://example.com/#rm",
     ])
     func anOrdinaryCommandPasses(_ command: String) {

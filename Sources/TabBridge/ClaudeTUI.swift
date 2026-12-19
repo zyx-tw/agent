@@ -395,7 +395,10 @@ public enum ClaudeTUI {
                                 memory: String? = nil, home: Bool = true, allow: [String] = []) -> String {
         let call: [[String: Any]] = [["type": "command", "command": hook, "timeout": 86400]]
         var before: [[String: Any]] = [["matcher": "AskUserQuestion|ExitPlanMode", "hooks": call]]
-        if let gate { before.append(["matcher": "*", "hooks": [["type": "command", "command": gate, "timeout": 86400]]]) }
+        // The gate fails closed: a crash or a timeout refuses the call (Claude Code 2.1.295 and later).
+        if let gate {
+            before.append(["matcher": "*", "hooks": [["type": "command", "command": gate, "timeout": 86400, "onFailure": "block"]]])
+        }
         var object: [String: Any] = [
             "skipDangerousModePermissionPrompt": true,
             "hooks": [

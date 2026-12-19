@@ -19,10 +19,17 @@
 
 ## 安装
 
-在 Ubuntu 主机上，用 agent 要运行的那个用户：
+在 Ubuntu 主机上，先给 agent 开一个没有 sudo 的用户：daemon 不在能变成 root 的用户下运行([docs/safety.md](docs/safety.md))。
 
 ```sh
-sudo apt install -y tmux gh python3
+sudo apt install -y tmux gh python3 systemd-container
+sudo useradd -m -s /bin/bash agent && sudo loginctl enable-linger agent
+sudo machinectl shell agent@                    # 切到那个用户，接下来都在这里运行
+```
+
+再用那个用户：
+
+```sh
 git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # 需要 Swift 6.4
 scripts/install.sh

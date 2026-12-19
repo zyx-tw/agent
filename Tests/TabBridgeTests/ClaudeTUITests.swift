@@ -354,6 +354,8 @@ private func tasks(_ lines: [[String: Any]]) -> [String]? {
     let before = try #require((object["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]])
     let gate = try #require(before.first { ($0["matcher"] as? String) == "*" })
     #expect(((gate["hooks"] as? [[String: Any]])?.first?["command"] as? String) == "/bin/agent-tab guard /run/x.sock")
+    // A gate that crashes or runs out of time refuses the call.
+    #expect(((gate["hooks"] as? [[String: Any]])?.first?["onFailure"] as? String) == "block")
     let permissions = try #require(object["permissions"] as? [String: Any])
     let deny = try #require(permissions["deny"] as? [String])
     #expect(deny.contains("Read(~/.claude/.credentials.json)") && deny.contains("Read(~/.config/agent/secrets/**)"))

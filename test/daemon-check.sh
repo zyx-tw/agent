@@ -128,6 +128,11 @@ check("in the folder paths.projects names, not the home folder", starts[0]["cwd"
 check("with the classic renderer named, so no menu offers the fullscreen one", starts[0]["settings"].get("tui") == "default")
 argv = starts[0]["argv"]
 check("in the permission mode of the config", argv[argv.index("--permission-mode") + 1] == "default")
+allowed = starts[0]["settings"].get("permissions", {}).get("allow", [])
+check("a work tab may close its task but not open tabs without asking",
+      "mcp__agent__task_done" in allowed and "mcp__agent" not in allowed and "mcp__agent__tab_open" not in allowed)
+gate = [h for h in starts[0]["settings"]["hooks"]["PreToolUse"] if h.get("matcher") == "*"]
+check("with the gate before every tool, closed when it fails", gate and gate[0]["hooks"][0].get("onFailure") == "block")
 
 say("need permission to run a command")
 asked = []

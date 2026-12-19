@@ -54,20 +54,22 @@ public enum Guard {
     // MARK: The verdict
 
     /// The verdict on one call, as Claude Code's hook gives it: the tool's name and input, the folder it runs in.
-    public static func judge(tool: String, input: [String: Any], cwd: String?, home: String) -> Verdict {
+    /// `state` is the daemon's state folder (`paths.state`): what the daemon and the chat page write there is theirs.
+    public static func judge(tool: String, input: [String: Any], cwd: String?, home: String, state: String? = nil) -> Verdict {
+        let places = Places(home: home, state: state)
         switch tool {
         case "Bash":
-            return command(input["command"] as? String ?? "", cwd: cwd, home: home)
+            return command(input["command"] as? String ?? "", cwd: cwd, places: places)
         case "Read", "Grep", "Glob", "LS":
-            for path in paths(input) where secret(resolve(path, cwd: cwd, home: home), home: home) {
+            for path in paths(input) where places.secret(resolve(path, cwd: cwd, home: home)) {
                 return .refuse(refusal)
             }
             return .pass
         case "Write", "Edit", "MultiEdit", "NotebookEdit":
             for path in paths(input) {
                 let real = resolve(path, cwd: cwd, home: home)
-                if secret(real, home: home) { return .refuse(refusal) }
-                if own(real, home: home) { return .confirm(Reason.setup) }
+                if places.secret(real) { return .refuse(refusal) }
+                if places.own(real) { return .confirm(Reason.setup) }
             }
             return .pass
         default:
@@ -77,6 +79,7 @@ public enum Guard {
     }
 
     public enum Reason {
+        public static let secret = "It uses a stored secret: the owner says yes first."
         public static let mail = "It sends mail or a message: the owner says yes first."
         public static let delete = "It deletes data: the owner says yes first."
         public static let setup = "It changes the agent's own setup: the owner says yes first."
@@ -107,6 +110,32 @@ public enum Guard {
             parts.append(part)
         }
         return "/" + parts.joined(separator: "/")
+    }
+
+    /// The folders the gate knows, for one host.
+    struct Places {
+        let home: String
+        let state: String?
+
+        /// A credential, or what signs the owner in: the chat page's sign-ins and push key in `<state>/web`.
+        func secret(_ path: String) -> Bool {
+            if let state, Guard.under(beforeGlob(path), state + "/web") { return true }
+            return Guard.secret(path, home: home)
+        }
+
+        /// The agent's setup: its config, programs and service, the daemon's state, and Claude Code's settings
+        /// files, a project's included.
+        func own(_ path: String) -> Bool {
+            if let state, Guard.under(beforeGlob(path), state) { return true }
+            if path.hasSuffix("/.claude/settings.json") || path.hasSuffix("/.claude/settings.local.json") { return true }
+            return Guard.own(path, home: home)
+        }
+    }
+
+    /// Whether `path` is `folder` or inside it.
+    static func under(_ path: String, _ folder: String) -> Bool {
+        let folder = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+        return path == folder || path.hasPrefix(folder + "/")
     }
 
     /// Whether an absolute path is a credential, or a folder that holds only credentials. A glob counts from the
@@ -184,22 +213,27 @@ public enum Guard {
 
     // MARK: Shell commands
 
-    static func command(_ text: String, cwd: String?, home: String) -> Verdict {
+    static func command(_ text: String, cwd: String?, places: Places) -> Verdict {
         let segments = Shell.segments(text)
         // A credential first: it is refused whatever else the command does.
-        if credential(text, segments: segments, cwd: cwd, home: home) { return .refuse(refusal) }
+        if credential(text, segments: segments, cwd: cwd, places: places) { return .refuse(refusal) }
         if mail(text, segments: segments) { return .confirm(Reason.mail) }
         if delete(text, segments: segments) { return .confirm(Reason.delete) }
-        if changesSetup(text, segments: segments, cwd: cwd, home: home) { return .confirm(Reason.setup) }
+        if changesSetup(text, segments: segments, cwd: cwd, places: places) { return .confirm(Reason.setup) }
+        // A secret goes only into a command the owner has seen, in every mode: masking hides the value, not what
+        // the command does with it.
+        if segments.contains(where: { Shell.head($0).head == "agent" && Shell.head($0).rest.starts(with: ["secret", "run"]) }) {
+            return .confirm(Reason.secret)
+        }
         return .pass
     }
 
     /// Commands that print a credential without naming its file.
-    static func credential(_ text: String, segments: [[String]], cwd: String?, home: String) -> Bool {
+    static func credential(_ text: String, segments: [[String]], cwd: String?, places: Places) -> Bool {
         for words in segments {
             for word in words {
                 guard let path = Shell.path(word) else { continue }
-                if secret(resolve(path, cwd: cwd, home: home), home: home) { return true }
+                if places.secret(resolve(path, cwd: cwd, home: places.home)) { return true }
             }
             let (head, rest) = Shell.head(words)
             if head == "gh", rest.starts(with: ["auth", "token"]) { return true }
@@ -301,7 +335,7 @@ public enum Guard {
     }
 
     /// A command that writes to the agent's own setup or stops its services.
-    static func changesSetup(_ text: String, segments: [[String]], cwd: String?, home: String) -> Bool {
+    static func changesSetup(_ text: String, segments: [[String]], cwd: String?, places: Places) -> Bool {
         for words in segments {
             let (head, rest) = Shell.head(words)
             if head == "systemctl", rest.contains(where: { $0.hasPrefix("agent") }),
@@ -310,7 +344,7 @@ public enum Guard {
             }
         }
         let named = segments.joined().contains { word in
-            Shell.path(word).map { own(resolve($0, cwd: cwd, home: home), home: home) } ?? false
+            Shell.path(word).map { places.own(resolve($0, cwd: cwd, home: places.home)) } ?? false
         }
         guard named else { return false }
         // Only reading it passes: every part of the command is a reader, with no redirect into a file.

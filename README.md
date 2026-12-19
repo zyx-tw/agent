@@ -17,10 +17,17 @@ The daemon, `agentd`, keeps one home conversation and its work tabs running. Eac
 
 ## Install
 
-On an Ubuntu host, as the user the agent runs as:
+On an Ubuntu host, first make a user for the agent with no sudo: the daemon refuses to run as a user that can become root ([docs/safety.md](docs/safety.md)).
 
 ```sh
-sudo apt install -y tmux gh python3
+sudo apt install -y tmux gh python3 systemd-container
+sudo useradd -m -s /bin/bash agent && sudo loginctl enable-linger agent
+sudo machinectl shell agent@                    # a shell as that user; the rest runs there
+```
+
+Then, as that user:
+
+```sh
 git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # needs Swift 6.4
 scripts/install.sh
@@ -72,7 +79,7 @@ All keys, defaults and rules: [docs/config.md](docs/config.md). Schema: [schema/
 
 ## Safety
 
-In every permission mode, the agent asks you before it sends mail, deletes data or changes its own setup, and it never reads a credential. It uses a secret through `agent secret run`, which masks the value in what the command prints. It refuses to run as root. Every default and its test: [docs/safety.md](docs/safety.md).
+In every permission mode, the agent asks you before it sends mail, deletes data, uses a stored secret or changes its own setup. Its tools refuse to read a credential, and `agent secret run` masks a secret's value in what the command prints. The daemon refuses to run as root or as a user that can become root. Every default, its test and its limits: [docs/safety.md](docs/safety.md).
 
 ## For AI agents
 

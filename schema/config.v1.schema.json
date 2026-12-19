@@ -166,7 +166,7 @@
           "default": "default"
         },
         "allow": {
-          "description": "Claude Code permission rules the agent may use without asking, added to its own (for example Bash(npm test)). The gates still ask before mail, deletes and changes to the agent's setup, and credentials stay unreadable.",
+          "description": "Claude Code permission rules the agent may use without asking, added to its own (for example Bash(npm test)). The gates still ask before mail, deletes, secrets and changes to the agent's setup, and still refuse credential reads.",
           "type": "array",
           "maxItems": 64,
           "uniqueItems": true,

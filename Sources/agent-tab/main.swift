@@ -56,7 +56,8 @@ func hook(_ path: String) -> Never {
 
 /// Claude Code runs this before every tool call: the host's gate (`Guard`). A call that passes gets no answer, and
 /// Claude Code's own rules decide. One that reads a credential is refused. One that sends mail, deletes or changes
-/// the agent's setup waits for the owner through agent-tab, and is refused when nobody can be asked.
+/// the agent's setup waits for the owner through agent-tab, and is refused when nobody can be asked. When this
+/// program fails or runs out of time, Claude Code refuses the call (`onFailure`).
 func guardCall(_ path: String) -> Never {
     func refuse(_ why: String) -> Never {
         print(ClaudeTUI.hookOutput(event: "PreToolUse", response: ["behavior": "deny", "message": why]))
@@ -68,7 +69,7 @@ func guardCall(_ path: String) -> Never {
     }
     let home = FileManager.default.homeDirectoryForCurrentUser.path
     let verdict = Guard.judge(tool: call["tool_name"] as? String ?? "", input: call["tool_input"] as? [String: Any] ?? [:],
-                              cwd: call["cwd"] as? String, home: home)
+                              cwd: call["cwd"] as? String, home: home, state: AgentConfig.current.state)
     switch verdict {
     case .pass:
         exit(0)

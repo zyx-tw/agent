@@ -8,21 +8,33 @@ An agent host runs Claude Code day and night with nobody watching each step. The
 |---------|--------------|------|
 | It sends no mail without your yes | The gate asks you before a mail command, a mail API or an MCP tool that sends, replies, forwards or posts | `GuardTests.mailWaitsForTheOwner` |
 | It deletes nothing without your yes | The gate asks you before `rm`, `find -delete`, a destroying `git` command, `DROP TABLE`, an HTTP `DELETE`, and an MCP tool that deletes | `GuardTests.aDeleteWaitsForTheOwner` |
-| It reads no credential | The gate and Claude Code's own deny rules refuse your Claude, GitHub, ssh, cloud and secret store files. You cannot allow it from chat either | `GuardTests.aCredentialIsNeverRead` |
-| It cannot turn its own gates off | A change to its config, its settings, its programs or its service waits for you. A settings file cannot disable the gate | `GuardTests.theAgentCannotTurnItsOwnGatesOff` |
-| It does not run as root | The daemon refuses root, and a user that can become root (sudo with no password, the docker group) | `PrivilegeTests` |
+| Its tools read no credential | The gate and Claude Code's own deny rules refuse a tool call or a command that names your Claude, GitHub, ssh, cloud or secret store files. You cannot allow it from chat either | `GuardTests.aCredentialIsNeverRead` |
+| It uses a stored secret only with your yes | `agent secret run` asks you each time, and masks the value in what the command prints | `GuardTests.aSecretIsUsedOnlyWithTheOwnersYes` |
+| It cannot answer for you | The chat page's sign-ins and push key are refused like a credential. Only an ssh session or the chat page answers a question | `GuardTests.theChatPagesSignInsAreNeverReadOrWritten` |
+| It cannot turn its own gates off | A change to its config, its settings (a project's too), its programs, its service or the daemon's state waits for you. A settings file cannot disable the gate | `GuardTests.theAgentCannotTurnItsOwnGatesOff` |
+| It does not run as root | The daemon refuses root, and a user that can become root (sudo with no password, the docker or lxd group) | `PrivilegeTests` |
 
 ## The gate
 
 `agent-tab guard` runs before every tool call as a Claude Code `PreToolUse` hook. The command line gives it to Claude Code, so no settings file can remove it. For each call it does one of 3 things:
 
 1. It refuses a call that reads a credential.
-2. It asks you about a call that sends mail, deletes data, or changes the agent's setup. You see the command and the reason in chat, and answer with `/1` (yes) or `/esc` (no). When nobody can be asked, the call does not run.
+2. It asks you about a call that sends mail, deletes data, uses a stored secret, or changes the agent's setup. You see the command and the reason in chat, and answer with `/1` (yes) or `/esc` (no). When nobody can be asked, the call does not run.
 3. It passes every other call on to Claude Code's permission rules and mode.
+
+The gate fails closed: when it crashes, or waits a day with no answer, Claude Code refuses the call.
 
 `test/daemon-check.sh` runs the gate end to end with a stand-in Claude Code: a credential read is refused with nobody asked, and a delete waits until the person says no and then does not run.
 
-The gate reads a shell command as words. It finds a command behind `sudo`, `xargs`, `bash -c`, `ssh <host>`, `find -exec`, `$(…)` and the agent's own `agent secret run` and `agent job`. It cannot see inside a script file or an encoded string. In every mode but `bypassPermissions`, Claude Code asks you before such a command anyway.
+The gate reads a shell command as words. It finds a command behind `sudo`, `xargs`, `bash -c`, `ssh <host>`, `find -exec`, `$(…)` and the agent's own `agent secret run` and `agent job`.
+
+### What the gate cannot see
+
+- A script file, an encoded string, or a program that opens a file by itself: the gate sees only the command line.
+- In every mode but `bypassPermissions`, Claude Code asks you before such a command anyway, so you see it.
+- In `bypassPermissions`, nothing asks: such a command can delete data or read a credential file. Use that mode only on a host where the agent may do anything its user can.
+- A conversation started before an upgrade gets the gate at its next start.
+- A Codex tab (`"codex": true`) has no gate: Codex has no hook for it.
 
 ## Secrets
 
@@ -34,9 +46,9 @@ agent secret run GITHUB_TOKEN -- gh api user                # the agent: the com
 agent secret list                                           # names only
 ```
 
-`agent secret run` masks each value, and its base64 form, in what the command prints. The store is `~/.config/agent/secrets`, mode 0700, one file per secret, mode 0600. The gate refuses any tool call that names it.
+`agent secret run` asks you first, in every mode, and shows you the command. It masks each value, and its base64 form, in what the command prints. The store is `~/.config/agent/secrets`, mode 0700, one file per secret, mode 0600. The gate refuses any tool call that names it.
 
-The agent and the store share one Unix user, so a program the agent writes and runs could still open the file. In every mode but `bypassPermissions` you approve each such command. For a stronger line, run the secrets' owner as another user.
+Masking hides the value as printed, not a changed form of it: approve only a command that uses the secret, not one that prints it. The agent and the store share one Unix user, so a program the agent writes and runs could still open the file; see [What the gate cannot see](#what-the-gate-cannot-see).
 
 ## Allow list
 
@@ -61,7 +73,7 @@ Your rules never override the gate: a call the gate asks about still asks, and a
 | Long jobs run with `agent job <name> -- <command>` | A transient systemd unit outlives the tab and a restart | `test/safety-check.py` |
 | The scratch sweep refuses a scratch folder that holds your home, projects or state | A wrong path cannot sweep your files | `test/agent-tasks-check.py` |
 | Claude Code is pinned and checked by a screen canary | An update cannot change the screens the bridge reads unseen | `scripts/canary.sh` |
-| Only an ssh session answers a question | A program on the host cannot approve for you | `EngineTests.onlySshdsSessionUnderRootIsThePerson` |
+| Only an ssh session or the chat page answers a question | A program on the host cannot approve for you | `EngineTests.onlySshdsSessionUnderRootIsThePerson`, `test/daemon-check.sh` |
 
 Use a host with 16 GB of memory or more. `install.sh` warns below that.
 
