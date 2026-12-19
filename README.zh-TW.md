@@ -15,7 +15,34 @@
 
 給想在自己的 Linux 主機上日夜跑 1 個 agent 的人。你替它取名，用自己的 Claude 帳號登入，再從聊天或 GitHub issue 交代工作。
 
-這個 repo 剛起步。目前只有設定檔格式。常駐程式、網頁聊天與安裝腳本接著做。
+常駐程式 `agentd` 讓 1 個主對話與它的工作分頁一直跑著。每個分頁是 1 個 Claude Code 對話，由 `agent-tab` 在自己的 tmux 裡操作。`agent-tasks` 把你開的 issue 變成工作分頁。網頁聊天接著做。
+
+## 安裝
+
+在 Ubuntu 主機上，用 agent 要跑的那個使用者：
+
+```sh
+sudo apt install -y tmux gh python3
+git clone https://github.com/zyx-tw/agent && cd agent
+swift build -c release --static-swift-stdlib    # 需要 Swift 6.4
+scripts/install.sh
+mkdir -p ~/src && cd ~/src && claude             # 跑 1 次：完成設定、登入、信任 ~/src，再 /exit
+gh auth login                                   # 用工單才要：能讀寫你工單 issue 的帳號
+```
+
+`install.sh` 裝上這版測過的 Claude Code 版本，關掉它的自動更新，再啟動 `agent` 與 `agent-tasks` 使用者服務。`claude` 登入前，常駐程式只等不動。它從不讀取或存放你的憑證。
+
+改 `~/.config/agent/config.json` 替 agent 取名，再重啟：`systemctl --user restart agent`。
+
+## 跟它說話
+
+在你自己的電腦上，能 ssh 到主機就行：
+
+```sh
+scripts/agent chat <host>
+```
+
+打字就是傳訊息。agent 問問題或要權限時，聊天會顯示出來：用 `/1` 到 `/9` 回答，`/esc` 拒絕。只有 ssh 連線算你本人：主機上的程式不能替你回答。
 
 ## 設定
 
@@ -36,6 +63,7 @@
 | `account.email` | 主機必須使用的 Claude 帳號 | 無 |
 | `tasks.repos` | 哪些 repo 的 issue 會開工作分頁 | 不開工單 |
 | `tasks.label` | 標示工單的 label | `agent` |
+| `permissions.mode` | Claude Code 的權限模式。除了 `bypassPermissions`，每種都會先問你(agent 自己的工具除外) | `default` |
 
 全部的鍵、預設與規則：[docs/config.md](docs/config.md)。Schema：[schema/config.v1.schema.json](schema/config.v1.schema.json)。
 

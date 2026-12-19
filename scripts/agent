@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""agent: talk to the agent daemon (agentd).
+
+  agent chat <ssh-host>   talk to the home conversation from your own computer, over ssh
+  agent report "<words>"  from a work tab: tell the home conversation something
+  agent socket            print the daemon's socket path, from the config file
+
+`agent chat` reaches the daemon through `ssh -W <socket> <host>`, so the daemon sees an ssh session of the host's
+user: the owner. Only the owner may answer the agent's questions and permission requests. In the chat:
+
+  <words>     send a message to the home conversation
+  /screen     show again the last question or permission request that waits on you, from home or a work tab
+  /1 ... /9   pick that choice of it
+  /esc        decline it
+  /quit       leave (the conversations go on)
+"""
+import json, os, socket, subprocess, sys, threading
+
+HOME = os.path.expanduser("~")
+
+
+def socket_path():
+    path = os.environ.get("AGENT_CONFIG") or HOME + "/.config/agent/config.json"
+    try:
+        raw = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = {}
+    value = (raw.get("paths") or {}).get("socket", "$XDG_RUNTIME_DIR/agent.sock")
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if value == "~" or value.startswith("~/"):
+        value = HOME + value[1:]
+    return os.environ.get("AGENT_SOCKET") or value.replace("$XDG_RUNTIME_DIR", runtime)
+
+
+def local(obj):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(30)
+    s.connect(socket_path())
+    s.sendall((json.dumps(obj, ensure_ascii=False) + "\n").encode())
+    return json.loads(s.makefile(encoding="utf-8").readline() or "{}")
+
+
+def report(words):
+    if not words.strip():
+        sys.exit(__doc__.strip())
+    try:
+        answer = local({"report": words})
+    except (OSError, ValueError) as error:
+        sys.exit(f"agent report: the daemon did not answer ({error})")
+    if not answer.get("ok"):
+        sys.exit(f"agent report: not taken ({answer.get('error', 'home is not running')})")
+    print("held for home, sent when it is free" if answer.get("queued") else "sent to home")
+
+
+class Link:
+    """One connection to the daemon through `ssh -W`: JSON lines both ways."""
+
+    def __init__(self, host, path):
+        self.proc = subprocess.Popen(["ssh", "-W", path, host], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def send(self, obj):
+        self.proc.stdin.write((json.dumps(obj, ensure_ascii=False) + "\n").encode())
+        self.proc.stdin.flush()
+
+    def lines(self):
+        for line in self.proc.stdout:
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
+
+    def ask(self, obj):
+        self.send(obj)
+        for answer in self.lines():
+            return answer
+        return {}
+
+    def close(self):
+        self.proc.terminate()
+
+
+def once(host, path, obj):
+    link = Link(host, path)
+    try:
+        return link.ask(obj)
+    finally:
+        link.close()
+
+
+def texts(event):
+    """The words of an assistant event, or nothing."""
+    if event.get("type") != "assistant":
+        return []
+    content = (event.get("message") or {}).get("content") or []
+    return [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text" and b.get("text")]
+
+
+def chat(host):
+    path = subprocess.run(["ssh", host, "~/.local/bin/agent socket"], capture_output=True, text=True).stdout.strip()
+    if not path:
+        sys.exit(f"agent chat: cannot read the socket path on {host}; is agent installed there?")
+    homes = once(host, path, {"home": True})
+    if not isinstance(homes, list) or not homes:
+        sys.exit("agent chat: the daemon has no home conversation yet; see `journalctl --user -u agent` on the host")
+    home = homes[0]["id"]
+    talk = Link(host, path)
+    talk.send({"attach": home})
+    # The question shown last: the tab it is in and the mark of the screen the owner saw.
+    seen = {"id": None, "name": "", "mark": None}
+
+    def show_screen(tab=None, name=None):
+        tab, name = tab or seen["id"], name or seen["name"]
+        pane = once(host, path, {"screen": tab}) if tab else {}
+        if pane.get("waiting"):
+            seen.update(id=tab, name=name, mark=pane.get("mark"))
+            where = "home" if tab == home else f"tab {name}"
+            print(f"\n[{where} waits on you]\n" + pane.get("text", "").rstrip() + "\n(/1 ... /9 to pick, /esc to decline)",
+                  flush=True)
+        else:
+            seen.update(id=None, mark=None)
+            print("[nothing waits on you]", flush=True)
+
+    def listen():
+        for event in talk.lines():
+            for words in texts(event):
+                print(f"\n{words}\n", flush=True)
+            if event.get("type") == "system" and event.get("subtype") == "agent_detached":
+                print("[the conversation closed]", flush=True)
+                os._exit(0)
+
+    def watch():
+        link = Link(host, path)
+        link.send({"watch": True})
+        waiting = set()
+        for event in link.lines():
+            if event.get("type") != "agent_tabs":
+                continue
+            now = {t["id"]: t for t in event.get("tabs") or [] if t.get("waiting")}
+            for tab, t in now.items():
+                if tab not in waiting:
+                    show_screen(tab, t.get("name") or tab[:8])
+            waiting = set(now)
+
+    threading.Thread(target=listen, daemon=True).start()
+    threading.Thread(target=watch, daemon=True).start()
+    print(f"Connected to {host}. /quit to leave.", flush=True)
+    keys = {f"/{n}": name for n, name in zip(range(1, 10), ["one", "two", "three", "four", "five", "six", "seven",
+                                                            "eight", "nine"])}
+    keys["/esc"] = "escape"
+    for line in sys.stdin:
+        line = line.rstrip("\n")
+        if not line.strip():
+            continue
+        if line == "/quit":
+            break
+        if line == "/screen":
+            show_screen()
+        elif line in keys:
+            if not seen["id"]:
+                print("[nothing waits on you]", flush=True)
+                continue
+            answer = once(host, path, {"press": seen["id"], "key": keys[line], "seen": seen["mark"]})
+            print("[sent]" if answer.get("ok") else "[not taken: look again with /screen]", flush=True)
+        else:
+            talk.send({"type": "user", "message": {"role": "user", "content": line}})
+    talk.close()
+
+
+def main(args):
+    command = args[0] if args else ""
+    if command == "report":
+        report(" ".join(args[1:]))
+    elif command == "socket":
+        print(socket_path())
+    elif command == "chat" and len(args) == 2:
+        chat(args[1])
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

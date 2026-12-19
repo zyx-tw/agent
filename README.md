@@ -13,7 +13,36 @@
 
 For a person who wants one agent that runs on their own Linux host day and night. You pick its name, sign in with your own Claude account, and send it work from chat or from GitHub issues.
 
-The repo is at its start. Today it holds the config file format. The daemon, web chat and install script come next.
+The daemon, `agentd`, keeps one home conversation and its work tabs running. Each tab is a Claude Code conversation that `agent-tab` drives in its own tmux. `agent-tasks` turns the issues you open into work tabs. Web chat comes next.
+
+## Install
+
+On an Ubuntu host, as the user the agent runs as:
+
+```sh
+sudo apt install -y tmux gh python3
+git clone https://github.com/zyx-tw/agent && cd agent
+swift build -c release --static-swift-stdlib    # needs Swift 6.4
+scripts/install.sh
+mkdir -p ~/src && cd ~/src && claude             # once: finish setup, sign in, trust ~/src, /exit
+gh auth login                                   # for tasks: an account that can read and close your task issues
+```
+
+`install.sh` installs Claude Code at the version this release was tested with, turns its own updates off, and starts the `agent` and `agent-tasks` user services. The daemon waits until `claude` is signed in. It never reads or stores your credentials.
+
+Edit `~/.config/agent/config.json` to name your agent, then restart it: `systemctl --user restart agent`.
+
+## Talk to it
+
+From your own computer, with ssh access to the host:
+
+```sh
+scripts/agent chat <host>
+```
+
+Type a message to send it. When the agent asks a question or a permission, the chat shows it: answer with `/1` to `/9`, or decline with `/esc`. Only an ssh session counts as you: a program on the host cannot answer for you.
+
+A work tab tells home something with `agent report "<words>"`.
 
 ## Configuration
 
@@ -34,6 +63,7 @@ One file, `~/.config/agent/config.json`, sets the agent's name, its owner, the C
 | `account.email` | The Claude account the host must use | none |
 | `tasks.repos` | Repositories whose issues start work tabs | tasks off |
 | `tasks.label` | The label that marks a task | `agent` |
+| `permissions.mode` | Claude Code's permission mode. Every mode but `bypassPermissions` asks you first, except for the agent's own tools | `default` |
 
 All keys, defaults and rules: [docs/config.md](docs/config.md). Schema: [schema/config.v1.schema.json](schema/config.v1.schema.json).
 
@@ -41,12 +71,13 @@ All keys, defaults and rules: [docs/config.md](docs/config.md). Schema: [schema/
 
 Facts for coding agents and LLM tools. The rules for changing the code are in [AGENTS.md](AGENTS.md).
 
-- **Summary**: An always-on Claude Code agent for one owner on one Linux host. Today the repo holds its config format.
+- **Summary**: An always-on Claude Code agent for one owner on one Linux host.
 - **Type**: service
-- **Interfaces**: none yet
-- **Install**: none yet
-- **Run**: none yet
-- **Verify**: `scripts/check-config.sh && scripts/check-alint-rules.sh`
+- **Interfaces**: Unix socket of `agentd` (JSON lines, see `Sources/agentd/Socket.swift`); MCP server `agent` (`agent-tasks mcp`); CLI `agent`
+- **Install**: `swift build -c release --static-swift-stdlib && scripts/install.sh`
+- **Run**: `systemctl --user start agent agent-tasks`
+- **Verify**: `swift test`, `test/agent-tasks-check.py`, `scripts/canary.sh`, `scripts/check-config.sh`
+- **Claude Code**: pinned in `Sources/AgentKit/Config.swift` (`ClaudePin`); `scripts/canary.sh latest` checks the newest release
 - **Config**: `~/.config/agent/config.json`, schema `schema/config.v1.schema.json`
 - **Secrets**: none. Claude sign-in stays with the official `claude` login
 - **Limits**: One owner and one Claude account per host.
@@ -55,11 +86,14 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 
 ```sh
 git clone https://github.com/zyx-tw/agent && cd agent
+AGENT_CONFIG=test/fixtures/config.json swift test
+test/agent-tasks-check.py
+scripts/canary.sh
 scripts/check-config.sh
 scripts/check-alint-rules.sh
 ```
 
-CI runs both scripts on every pull request. They test the schema against the examples and the bad files, and prove that the alint rules block the private name.
+CI runs all of them on every pull request, and `scripts/canary.sh latest` each day. The canary installs a Claude Code release with no sign-in and checks the flags, settings and first screen the daemon depends on. A change shows up there before anyone moves the pin.
 
 ## License
 

@@ -12,5 +12,8 @@
   "tasks": {
     "repos": ["alex-example/tasks"],
     "label": "mochi"
+  },
+  "permissions": {
+    "mode": "default"
   }
 }

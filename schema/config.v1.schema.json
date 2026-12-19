@@ -54,7 +54,7 @@
           "maxLength": 64
         },
         "github": {
-          "description": "The owner's GitHub login. Required when tasks is set: only tasks that this login opens or labels start a tab.",
+          "description": "The owner's GitHub login. Required when tasks is set: only issues that this login opens are tasks.",
           "type": "string",
           "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
         }
@@ -131,7 +131,7 @@
           "default": "~/.local/share/agent/memory"
         },
         "projects": {
-          "description": "Where tabs clone and open repositories.",
+          "description": "The folder every conversation starts in, and where tabs clone repositories. The owner trusts it once with claude.",
           "type": "string",
           "minLength": 1,
           "default": "~/src"
@@ -149,6 +149,28 @@
           "default": "$XDG_RUNTIME_DIR/agent.sock"
         }
       }
+    },
+    "permissions": {
+      "description": "How much the agent may do without asking the owner.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "Claude Code's permission mode for every conversation. default asks the owner before each tool their own Claude Code settings do not allow. bypassPermissions asks only at Claude Code's own safety checks and ask rules: use it only on a host where the agent may do anything the user can.",
+          "enum": [
+            "default",
+            "acceptEdits",
+            "plan",
+            "bypassPermissions"
+          ],
+          "default": "default"
+        }
+      }
+    },
+    "codex": {
+      "description": "Whether home may open Codex tabs (tab_open with engine codex). Codex must be installed and signed in with its own official login.",
+      "type": "boolean",
+      "default": false
     }
   }
 }
