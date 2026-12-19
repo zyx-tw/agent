@@ -388,8 +388,8 @@ public enum ClaudeTUI {
     }
 
     /// The settings given on the command line, so no file of the owner's changes: no warning before a bypassed
-    /// permission mode the owner chose, the agent's memory folder, and every question and permission Claude Code
-    /// would draw asked through `hook` instead.
+    /// permission mode the owner chose, the agent's memory folder, the host's own tools allowed, and every question
+    /// and permission Claude Code would draw asked through `hook` instead.
     public static func settings(hook: String, effort: String?, plugins: [String: Bool]?, memory: String? = nil) -> String {
         let call: [[String: Any]] = [["type": "command", "command": hook, "timeout": 86400]]
         var object: [String: Any] = [
@@ -398,6 +398,8 @@ public enum ClaudeTUI {
                 "PreToolUse": [["matcher": "AskUserQuestion|ExitPlanMode", "hooks": call]],
                 "PermissionRequest": [["matcher": "*", "hooks": call]],
             ],
+            // The host's own tools never wait for the owner: a tab must be able to report and to close its task.
+            "permissions": ["allow": ["mcp__agent", "Bash(agent report:*)"]],
         ]
         if let memory { object["autoMemoryDirectory"] = memory }
         if let effort { object["effortLevel"] = effort }

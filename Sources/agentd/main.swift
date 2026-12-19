@@ -103,6 +103,7 @@ func waitForSignIn(_ config: AgentConfig) {
             return
         }
         if missing != told { say("waiting: \(missing)") }
+        Gate.set(missing)
         told = missing
         sleep(30)
     }
@@ -113,7 +114,6 @@ let config = AgentConfig.current
 say("agent: \(config.name), for \(config.owner); permission mode \(config.permissionMode)")
 delegate()
 checkClaude()
-waitForSignIn(config)
 // The home conversation's system prompt, from the config, unless the owner wrote their own.
 HomeVoice.write()
 // A program here that could ssh into this host would pass for the owner on the socket (`SocketPeer`).
@@ -121,13 +121,18 @@ if SocketPeer.selfAuthorized() { say("warning: this host's own ssh key may log i
 say("quiet since \(Headless.quietSince)")
 // tmux may leave before it reads a message: an error to report, not a signal that ends the daemon.
 signal(SIGPIPE, SIG_IGN)
-// The tabs a previous agentd left running are taken over before anything is served: no second Claude Code may start
-// on one of them.
-Headless.shared.adopt()
-// Without its socket the daemon is of no use: it stops, and systemd starts it again.
+// Without its socket the daemon is of no use: it stops, and systemd starts it again. Until the gate opens, a request
+// that would start or reach a conversation hears why it cannot yet (`Gate`).
 guard Clients.serve() else { exit(1) }
-// The conversations the last stop cut off go on, each in its own Claude Code.
-DispatchQueue.global().async { Headless.shared.resume() }
+DispatchQueue.global().async {
+    waitForSignIn(config)
+    // The tabs a previous agentd left running are taken over before the gate opens: no second Claude Code may start
+    // on one of them.
+    Headless.shared.adopt()
+    Gate.set(nil)
+    // The conversations the last stop cut off go on, each in its own Claude Code.
+    Headless.shared.resume()
+}
 dispatchMain()
 #else
 print("agentd runs on Linux.")

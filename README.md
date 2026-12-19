@@ -25,6 +25,7 @@ git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # needs Swift 6.4
 scripts/install.sh
 claude                                          # once: finish setup, sign in, trust your home folder, /exit
+gh auth login                                   # for tasks: an account that can read and close your task issues
 ```
 
 `install.sh` installs Claude Code at the version this release was tested with, turns its own updates off, and starts the `agent` and `agent-tasks` user services. The daemon waits until `claude` is signed in. It never reads or stores your credentials.

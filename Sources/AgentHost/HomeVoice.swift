@@ -23,6 +23,8 @@ public enum HomeVoice {
 
     /// Writes the prompt to `home.md` in the state folder, when it changed. The next start of home reads it.
     public static func write(_ config: AgentConfig = .current) {
+        // The memory folder the prompt names, there before the first conversation looks for it.
+        try? FileManager.default.createDirectory(atPath: config.memory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let url = Headless.state.appendingPathComponent("home.md")
         try? FileManager.default.createDirectory(at: Headless.state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let data = Data(text(config).utf8)

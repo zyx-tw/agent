@@ -27,6 +27,7 @@ git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # 需要 Swift 6.4
 scripts/install.sh
 claude                                          # 跑 1 次：完成設定、登入、信任家目錄，再 /exit
+gh auth login                                   # 用工單才要：能讀寫你工單 issue 的帳號
 ```
 
 `install.sh` 裝上這版測過的 Claude Code 版本，關掉它的自動更新，再啟動 `agent` 與 `agent-tasks` 使用者服務。`claude` 登入前，常駐程式只等不動。它從不讀取或存放你的憑證。

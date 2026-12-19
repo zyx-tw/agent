@@ -9,10 +9,10 @@
 user: the owner. Only the owner may answer the agent's questions and permission requests. In the chat:
 
   <words>     send a message to the home conversation
-  /screen     show the question or permission request the conversation waits on
-  /1 ... /9   pick that choice of the question on screen
-  /esc        decline the question on screen, or stop the turn
-  /quit       leave (the conversation goes on)
+  /screen     show again the last question or permission request that waits on you, from home or a work tab
+  /1 ... /9   pick that choice of it
+  /esc        decline it
+  /quit       leave (the conversations go on)
 """
 import json, os, socket, subprocess, sys, threading
 
@@ -105,16 +105,19 @@ def chat(host):
     home = homes[0]["id"]
     talk = Link(host, path)
     talk.send({"attach": home})
-    seen = {"mark": None}
+    # The question shown last: the tab it is in and the mark of the screen the owner saw.
+    seen = {"id": None, "name": "", "mark": None}
 
-    def show_screen():
-        pane = once(host, path, {"screen": home})
+    def show_screen(tab=None, name=None):
+        tab, name = tab or seen["id"], name or seen["name"]
+        pane = once(host, path, {"screen": tab}) if tab else {}
         if pane.get("waiting"):
-            seen["mark"] = pane.get("mark")
-            print("\n[waiting on you]\n" + pane.get("text", "").rstrip() + "\n(/1 ... /9 to pick, /esc to decline)",
+            seen.update(id=tab, name=name, mark=pane.get("mark"))
+            where = "home" if tab == home else f"tab {name}"
+            print(f"\n[{where} waits on you]\n" + pane.get("text", "").rstrip() + "\n(/1 ... /9 to pick, /esc to decline)",
                   flush=True)
         else:
-            seen["mark"] = None
+            seen.update(id=None, mark=None)
             print("[nothing waits on you]", flush=True)
 
     def listen():
@@ -128,14 +131,15 @@ def chat(host):
     def watch():
         link = Link(host, path)
         link.send({"watch": True})
-        waiting = False
+        waiting = set()
         for event in link.lines():
-            tab = next((t for t in event.get("tabs") or [] if t.get("id") == home), None)
-            if tab is None:
+            if event.get("type") != "agent_tabs":
                 continue
-            if tab.get("waiting") and not waiting:
-                show_screen()
-            waiting = bool(tab.get("waiting"))
+            now = {t["id"]: t for t in event.get("tabs") or [] if t.get("waiting")}
+            for tab, t in now.items():
+                if tab not in waiting:
+                    show_screen(tab, t.get("name") or tab[:8])
+            waiting = set(now)
 
     threading.Thread(target=listen, daemon=True).start()
     threading.Thread(target=watch, daemon=True).start()
@@ -152,7 +156,10 @@ def chat(host):
         if line == "/screen":
             show_screen()
         elif line in keys:
-            answer = once(host, path, {"press": home, "key": keys[line], "seen": seen["mark"]})
+            if not seen["id"]:
+                print("[nothing waits on you]", flush=True)
+                continue
+            answer = once(host, path, {"press": seen["id"], "key": keys[line], "seen": seen["mark"]})
             print("[sent]" if answer.get("ok") else "[not taken: look again with /screen]", flush=True)
         else:
             talk.send({"type": "user", "message": {"role": "user", "content": line}})

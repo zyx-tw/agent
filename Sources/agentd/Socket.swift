@@ -231,6 +231,7 @@ enum Clients {
         func answer(_ object: Any) {
             write(connection, ((try? JSONSerialization.data(withJSONObject: object)) ?? Data("{}".utf8)) + Data([0x0A]))
         }
+        if let missing = Gate.missing, !Gate.starts.isDisjoint(with: hello.keys) { return answer(["error": missing]) }
         func encoded(_ list: [RemoteSession]) -> Any {
             (try? JSONEncoder().encode(list)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? []
         }
