@@ -81,7 +81,9 @@ Task {
     }
 }
 
-let settings = Server.Settings(host: config.host, port: config.port, name: config.name, files: files)
+let theme: Theme
+do { theme = try Theme.read(config.theme ?? files + "/theme.json") } catch { fail("\(error)") }
+let settings = Server.Settings(host: config.host, port: config.port, name: config.name, files: files, theme: theme)
 let app = Application(
     router: Server.router(settings: settings, store: store, chat: chat, hub: hub),
     configuration: .init(address: .hostname(config.host, port: config.port), serverName: nil))

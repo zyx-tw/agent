@@ -1,213 +1,90 @@
-:root {
-  --bg: #f7f6f3;
-  --fg: #1d1c1a;
-  --muted: #74716b;
-  --line: #e3e1dc;
-  --mine: #1d1c1a;
-  --mine-fg: #f7f6f3;
-  --theirs: #ffffff;
-  --accent: #2f6fde;
-  --danger: #b3261e;
-  --space: 16px;
-  --radius: 18px;
-  color-scheme: light dark;
-}
+/*
+ * The page's own layout: the screen as tall as what is visible, the safe areas, and Markdown inside a reply. The
+ * components and their colors come from kit.css and theme.css; this file names only their tokens.
+ */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161615;
-    --fg: #ecebe8;
-    --muted: #9a978f;
-    --line: #2c2b29;
-    --mine: #ecebe8;
-    --mine-fg: #161615;
-    --theirs: #232321;
-    --accent: #6c9cf0;
-    --danger: #f2a49d;
-  }
-}
-
-* { box-sizing: border-box; }
-
-html, body {
+html, body, #app {
   margin: 0;
   /* What is visible: the keyboard takes the rest. */
   height: var(--height, 100dvh);
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--bg);
-  color: var(--fg);
-  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 
-button, input, textarea { font: inherit; color: inherit; }
+body { font-family: var(--font-maple-mono); background: var(--background); color: var(--foreground); }
 
-button {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--fg);
-  color: var(--bg);
-  cursor: pointer;
-}
-
-button.quiet { background: transparent; color: var(--muted); }
-button:disabled { opacity: .4; cursor: default; }
-
-/* Sign-in: a title, a field and one button, in the middle. */
-#sign-in {
+.center {
   display: grid;
   place-items: center;
   height: 100%;
-  padding: var(--space);
+  padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
 }
 
-#sign-in form { display: grid; gap: 12px; width: min(320px, 100%); text-align: center; }
-#sign-in h1 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
+#sign-in form { max-width: 320px; }
+#sign-in-error:empty { display: none; }
 
-#code {
-  min-height: 48px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--theirs);
-  text-align: center;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+/* Waiting shows only when it takes a while. */
+#loading > * { opacity: 0; animation: show 1ms 600ms forwards; }
+@keyframes show { to { opacity: 1; } }
+
+/* One column, as wide as a readable line, with the safe areas at its sides. */
+.column {
+  width: 100%;
+  max-width: calc(72ch + 2 * max(12px, env(safe-area-inset-left)));
+  margin: 0 auto;
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
 }
 
-#sign-in-error { min-height: 1.45em; margin: 0; color: var(--danger); }
+#chat { display: flex; flex-direction: column; height: 100%; }
 
-/* With the keyboard up, the home indicator is under it: no room kept for it. */
-.keyboard #compose { padding-bottom: 8px; }
-
-/* No connection on opening: one line and one button, in the same place. */
-#offline { display: grid; place-content: center; gap: 12px; height: 100%; padding: var(--space); text-align: center; }
-#offline p { margin: 0; color: var(--muted); }
-
-/* Chat: the name on top, the conversation, the field at the bottom. */
-#chat {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+#chat > header {
+  flex: none;
+  padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  min-height: calc(48px + env(safe-area-inset-top));
 }
-
-header {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-}
-
-header h1 { margin: 0; font-size: 16px; font-weight: 600; }
-#menu { position: absolute; right: 4px; top: 2px; font-size: 20px; }
-
-#menu-list {
-  position: absolute;
-  right: 12px;
-  top: 46px;
-  z-index: 2;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--theirs);
-  box-shadow: 0 8px 24px rgb(0 0 0 / .12);
-}
-
-#menu-list button { background: transparent; color: var(--fg); }
-
-#notify {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0 var(--space) 8px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--theirs);
-  border: 1px solid var(--line);
-}
-
-#notify span { flex: 1 1 180px; }
 
 #messages {
   flex: 1;
-  margin: 0;
-  padding: 8px var(--space) var(--space);
+  min-height: 0;
   overflow-y: auto;
-  list-style: none;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 0 16px;
 }
 
-#messages li {
-  max-width: min(82%, 640px);
-  margin: 6px 0;
-  padding: 9px 14px;
-  border-radius: var(--radius);
-  background: var(--theirs);
-  overflow-wrap: anywhere;
+#messages .empty { margin: 30vh 0 0; }
+#messages .pending [data-slot="bubble"] { opacity: .6; }
+#messages .failed { cursor: pointer; }
+#messages .problem { margin: 0; }
+
+#dock { flex: none; padding-top: 8px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.keyboard #dock { padding-bottom: 8px; }
+#dock #card[data-slot="choice-card"] { max-height: calc(var(--height, 100dvh) * .6); }
+
+/* Markdown in a message: the components' sizes and colors only. */
+.prose > * { margin: 0; }
+.prose > * + * { margin-top: 12px; }
+.prose a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.prose code {
+  font-family: var(--font-code);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  background: var(--muted);
+  border-radius: 6px;
+  padding: 1px 4px;
 }
-
-#messages li.owner { margin-left: auto; background: var(--mine); color: var(--mine-fg); }
-#messages li.owner a { color: inherit; }
-#messages li.pending { opacity: .55; }
-#messages li.failed { outline: 1px solid var(--danger); }
-#messages li.typing { color: var(--muted); }
-#messages li.problem { margin: 10px auto; background: transparent; color: var(--muted); font-size: 14px; text-align: center; }
-#messages li.empty { margin: 30vh auto 0; background: transparent; color: var(--muted); text-align: center; }
-#messages p { margin: 0 0 .5em; }
-#messages p:last-child { margin-bottom: 0; }
-#messages pre { margin: .4em 0; padding: 8px 10px; border-radius: 10px; background: rgb(127 127 127 / .12); overflow-x: auto; font-size: 13px; }
-#messages code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-#messages a { color: var(--accent); }
-
-#card {
-  margin: 0 var(--space) 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--theirs);
-  max-height: 50vh;
-  overflow-y: auto;
+.prose pre {
+  overflow-x: auto;
+  padding: 8px 12px;
+  background: var(--muted);
+  border-radius: 10px;
 }
+.prose pre code { padding: 0; background: none; }
+.prose strong { font-weight: 500; }
+[data-slot="message"][data-align="end"] .prose code,
+[data-slot="message"][data-align="end"] .prose pre { background: var(--background); }
 
-#card h2 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
-#card p { margin: 0 0 10px; white-space: pre-wrap; }
-#card pre { margin: 0 0 10px; white-space: pre-wrap; font: 13px/1.4 ui-monospace, Menlo, monospace; }
-#card .choices { display: grid; gap: 8px; }
-#card .choices button { text-align: left; border-radius: 12px; background: transparent; color: var(--fg); border: 1px solid var(--line); padding: 8px 14px; }
-#card .choices button[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
-#card .choices small { display: block; color: var(--muted); }
-#card .question + .question { margin-top: 14px; }
-#card .done { margin-top: 10px; width: 100%; }
-
-#compose {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 8px var(--space) max(8px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--bg);
-}
-
-#text {
-  flex: 1;
-  min-height: 44px;
-  max-height: calc(var(--height, 100dvh) * .35);
-  overflow-y: auto;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--theirs);
-  resize: none;
-  /* 16px keeps iOS from zooming into the field. */
-  font-size: 16px;
-}
-
-#send { width: 44px; padding: 0; font-size: 20px; }
-
-[hidden] { display: none !important; }
+/* Code keeps a monospace face when the theme's text face is not one. */
+.font-mono { font-family: var(--font-code); }

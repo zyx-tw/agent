@@ -194,6 +194,11 @@
           "type": "string",
           "pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9.-]+):[0-9]{1,5}$",
           "default": "127.0.0.1:8790"
+        },
+        "theme": {
+          "description": "A theme file for the chat page: its colors in light and dark, and its font (docs/web.md). Without it the page uses its own theme.json.",
+          "type": "string",
+          "minLength": 1
         }
       }
     },

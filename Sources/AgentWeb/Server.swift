@@ -12,12 +12,14 @@ public enum Server {
         public var port: Int
         public var name: String
         public var files: String
+        public var theme: Theme
 
-        public init(host: String, port: Int, name: String, files: String) {
+        public init(host: String, port: Int, name: String, files: String, theme: Theme) {
             self.host = host
             self.port = port
             self.name = name
             self.files = files
+            self.theme = theme
         }
     }
 
@@ -25,7 +27,7 @@ public enum Server {
 
     public static func router(settings: Settings, store: Store, chat: Chat, hub: Hub) -> Router<BasicRequestContext> {
         let router = Router(context: BasicRequestContext.self)
-        router.add(middleware: Guard())
+        router.add(middleware: Guard(webFont: settings.theme.webFont))
         router.add(middleware: FileMiddleware(settings.files, cacheControl: .init([
             (MediaType(from: "application/javascript")!, [.noCache]),
             (MediaType(from: "text/html")!, [.noCache]),
@@ -36,7 +38,8 @@ public enum Server {
         router.get("manifest.webmanifest") { _, _ -> Response in
             let manifest: [String: Any] = [
                 "name": settings.name, "short_name": settings.name, "start_url": "/", "scope": "/", "display": "standalone",
-                "background_color": "#f7f6f3", "theme_color": "#f7f6f3",
+                "background_color": settings.theme.light["background"] ?? "#fdfdfc",
+                "theme_color": settings.theme.light["background"] ?? "#fdfdfc",
                 "icons": [
                     ["src": "/icon-192.png", "sizes": "192x192", "type": "image/png"],
                     ["src": "/icon-512.png", "sizes": "512x512", "type": "image/png"],
@@ -44,6 +47,14 @@ public enum Server {
             ]
             var response = reply(200, manifest)
             response.headers[.contentType] = "application/manifest+json"
+            return response
+        }
+
+        // The theme's colors and font, as the tokens the page's components read.
+        router.get("theme.css") { _, _ -> Response in
+            var response = Response(status: .ok, body: .init(byteBuffer: .init(string: settings.theme.css)))
+            response.headers[.contentType] = "text/css; charset=utf-8"
+            response.headers[.cacheControl] = "no-cache"
             return response
         }
 
@@ -186,14 +197,18 @@ public enum Server {
 /// Every answer: headers that keep the page in its own origin. Every change: only from the page's own origin.
 struct Guard: RouterMiddleware {
     typealias Context = BasicRequestContext
+    /// The theme's font comes from ui.zyx.tw.
+    var webFont = false
 
     func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
         if request.method != .get, request.method != .head, !Self.sameOrigin(request) {
             return Server.reply(403, ["error": "Only the chat page may do this."])
         }
         var response = try await next(request, context)
+        let fonts = webFont ? " https://ui.zyx.tw" : ""
         response.headers[.init("Content-Security-Policy")!] =
-            "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            "default-src 'self'; img-src 'self' data:; style-src 'self'\(fonts); font-src 'self'\(fonts); script-src 'self'; "
+            + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         response.headers[.init("X-Content-Type-Options")!] = "nosniff"
         response.headers[.init("Referrer-Policy")!] = "no-referrer"
         return response

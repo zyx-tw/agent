@@ -7,6 +7,8 @@ public struct WebConfig: Sendable, Equatable {
     public var socket: String
     public var host: String
     public var port: Int
+    /// The theme file (`web.theme`); nil keeps the page's own `theme.json`.
+    public var theme: String?
 
     public static let defaultListen = "127.0.0.1:8790"
 
@@ -25,7 +27,8 @@ public struct WebConfig: Sendable, Equatable {
             name: name,
             state: expand(paths["state"] as? String ?? "~/.local/state/agent", environment),
             socket: expand(paths["socket"] as? String ?? "$XDG_RUNTIME_DIR/agent.sock", environment),
-            host: host, port: port)
+            host: host, port: port,
+            theme: (web["theme"] as? String).map { expand($0, environment) })
     }
 
     /// `~` at the start and `$XDG_RUNTIME_DIR`, nothing else (`docs/config.md`).

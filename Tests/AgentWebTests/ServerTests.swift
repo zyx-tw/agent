@@ -86,7 +86,7 @@ struct Fixture {
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
         try Data("<!doctype html><title>chat</title>".utf8).write(to: files.appendingPathComponent("index.html"))
         let router = Server.router(
-            settings: .init(host: "127.0.0.1", port: 0, name: "Mochi", files: files.path), store: store,
+            settings: .init(host: "127.0.0.1", port: 0, name: "Mochi", files: files.path, theme: Theme(font: "system", light: ["background": "oklch(0.99 0 0)"], dark: [:])), store: store,
             chat: chat, hub: Hub())
         app = Application(router: router)
     }
@@ -122,6 +122,11 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
             #expect(page.headers[.init("Content-Security-Policy")!]?.contains("default-src 'self'") == true)
             let manifest = object(try await client.execute(uri: "/manifest.webmanifest", method: .get))
             #expect(manifest["name"] as? String == "Mochi")
+            #expect(manifest["background_color"] as? String == "oklch(0.99 0 0)")
+            #expect(page.headers[.init("Content-Security-Policy")!]?.contains("ui.zyx.tw") == false)
+            let theme = try await client.execute(uri: "/theme.css", method: .get)
+            #expect(theme.headers[.contentType] == "text/css; charset=utf-8")
+            #expect(String(buffer: theme.body).contains("--background: oklch(0.99 0 0);"))
             #expect(try await client.execute(uri: "/api/chat", method: .get).status == .unauthorized)
             #expect(try await client.execute(uri: "/api/events", method: .get).status == .unauthorized)
             #expect(try await client.execute(uri: "/api/messages", method: .post, headers: origin,
@@ -338,6 +343,28 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
         try Data(#"{"version":1,"name":"Mochi","owner":{"name":"Alex"},"web":{"listen":"[::]:9000"}}"#.utf8).write(to: file)
         let wide = try WebConfig.read(file.path, environment: ["HOME": "/home/alex", "XDG_RUNTIME_DIR": "/run/user/1000"])
         #expect(wide.host == "::" && wide.port == 9000)
+        try Data(#"{"version":1,"name":"Mochi","owner":{"name":"Alex"},"web":{"theme":"~/look.json"}}"#.utf8).write(to: file)
+        let themed = try WebConfig.read(file.path, environment: ["HOME": "/home/alex", "XDG_RUNTIME_DIR": "/run/user/1000"])
+        #expect(themed.theme == "/home/alex/look.json")
+    }
+
+    @Test func pageThemeBecomesTokens() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../web/theme.json").standardized
+        let theme = try Theme.read(file.path)
+        #expect(theme.font == "system" && !theme.webFont)
+        #expect(Set(theme.light.keys) == Set(Theme.colors) && Set(theme.dark.keys) == Set(Theme.colors))
+        #expect(theme.css.contains("--background: oklch(0.993 0.001 90);"))
+        #expect(theme.css.contains("@media (prefers-color-scheme: dark)"))
+        #expect(!theme.css.contains("@import"))
+        let web = try Theme.parse(Data(##"{"font":"maple-mono","colors":{"light":{"primary":"#123456"}}}"##.utf8))
+        #expect(web.webFont && web.css.hasPrefix("@import") && web.css.contains("color-scheme: light;"))
+    }
+
+    @Test func themeTakesOnlyColors() {
+        for bad in [#"{"colors":{"light":{"background":"red; } body { x: y"}}}"#, #"{"colors":{"light":{"accent":"red"}}}"#,
+                    #"{"font":"comic"}"#, #"{"logo":"x.png"}"#, #"{"colors":{"sepia":{}}}"#, "[]"] {
+            #expect(throws: Theme.Problem.self) { try Theme.parse(Data(bad.utf8)) }
+        }
     }
 }
 
