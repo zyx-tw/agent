@@ -133,7 +133,8 @@ function render(text) {
       nodes.push(pre);
       return;
     }
-    for (const block of part.split(/\n{2,}/)) {
+    for (const raw of part.split(/\n{2,}/)) {
+      const block = raw.replace(/^\n+|\n+$/g, "");
       if (!block.trim()) continue;
       const p = document.createElement("p");
       block.split("\n").forEach((line, n) => {
