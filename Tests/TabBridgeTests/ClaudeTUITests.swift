@@ -346,6 +346,33 @@ private func tasks(_ lines: [[String: Any]]) -> [String]? {
     #expect(hooks["PermissionRequest"] != nil)
 }
 
+@Test func theGateRunsBeforeEveryToolAndNoSettingsFileTurnsItOff() throws {
+    let text = ClaudeTUI.settings(hook: "/bin/agent-tab hook /run/x.sock", guard: "/bin/agent-tab guard /run/x.sock", effort: nil,
+                                  plugins: nil, home: false, allow: ["Bash(npm test)"])
+    let object = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    #expect(object["disableAllHooks"] as? Bool == false)
+    let before = try #require((object["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]])
+    let gate = try #require(before.first { ($0["matcher"] as? String) == "*" })
+    #expect(((gate["hooks"] as? [[String: Any]])?.first?["command"] as? String) == "/bin/agent-tab guard /run/x.sock")
+    let permissions = try #require(object["permissions"] as? [String: Any])
+    let deny = try #require(permissions["deny"] as? [String])
+    #expect(deny.contains("Read(~/.claude/.credentials.json)") && deny.contains("Read(~/.config/agent/secrets/**)"))
+    // A work tab reports and closes its task without asking; filing a task or opening a tab asks the owner.
+    let allow = try #require(permissions["allow"] as? [String])
+    #expect(allow.contains("mcp__agent__task_done") && allow.contains("Bash(agent report:*)") && allow.contains("Bash(npm test)"))
+    #expect(!allow.contains("mcp__agent") && !allow.contains("mcp__agent__task_new") && !allow.contains("mcp__agent__tab_open"))
+    // Home runs the host: all of its own tools.
+    #expect(ClaudeTUI.baseAllow(home: true).contains("mcp__agent"))
+}
+
+@Test func aCallTheGateHandsOnCarriesItsReason() {
+    let call: [String: Any] = ["hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": ["command": "rm x"],
+                               "agent_guard": "It deletes data: the owner says yes first."]
+    let request = ClaudeTUI.canUseTool(call)
+    #expect(request["reason"] as? String == "It deletes data: the owner says yes first.")
+    #expect(request["requires_user_interaction"] as? Bool == true)
+}
+
 @Test func theArgumentsAreTheInteractiveModes() {
     let args = ClaudeTUI.arguments(session: "s1", resume: true, mode: "acceptEdits", model: "fable", settings: "{}", voice: "/h/home.md")
     #expect(!args.contains("-p"))

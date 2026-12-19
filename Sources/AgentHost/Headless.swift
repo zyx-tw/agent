@@ -544,6 +544,8 @@ public final class Headless: @unchecked Sendable {
         var answers: [String: String] = [:]
         /// The question as Claude Code asked it, for a client that attaches while it waits.
         var line = Data()
+        /// Why the host's gate asks the owner, when it does (`Guard`).
+        var reason: String?
     }
 
     final class Run: @unchecked Sendable {
@@ -1995,6 +1997,7 @@ public final class Headless: @unchecked Sendable {
                 return
             }
             var ask = Ask(request: id, tool: request["tool_name"] as? String ?? "", input: input)
+            ask.reason = request["reason"] as? String
             if ask.tool == "AskUserQuestion" { ask.questions = input["questions"] as? [[String: Any]] ?? [] }
             ask.line = Self.line(event)
             run.ask = ask
@@ -2344,6 +2347,7 @@ public final class Headless: @unchecked Sendable {
             }
         } else {
             lines.append(" " + ask.tool)
+            if let reason = ask.reason { lines.append(" " + reason) }
             lines.append("")
             let shown = ask.input["command"] as? String ?? ask.input["file_path"] as? String ?? ask.input["url"] as? String
                 ?? ask.input["pattern"] as? String ?? (try? JSONSerialization.data(withJSONObject: ask.input, options: [.sortedKeys]))

@@ -505,11 +505,22 @@ def worked_in(folder):
     return False
 
 
+def scratch_root():
+    """The scratch folder, links followed, or None when it holds a folder the agent keeps: then nothing is swept. A
+    scratch folder set to the home folder, or to a folder above the projects, state or memory, would sweep them."""
+    root = os.path.realpath(SCRATCH)
+    kept = [HOME, CONFIG["projects"], CONFIG["state"], HOME + "/.config", HOME + "/.claude", HOME + "/.ssh"]
+    for path in map(os.path.realpath, kept):
+        if root == path or path.startswith(root.rstrip("/") + "/"):
+            return None
+    return root
+
+
 def inside_scratch(folder):
     """Whether a path is a task folder strictly inside the scratch folder, links followed: nothing else is removed."""
-    root = os.path.realpath(SCRATCH)
+    root = scratch_root()
     real = os.path.realpath(folder)
-    return root != "/" and real.startswith(root + "/") and len(os.path.relpath(real, root).split("/")) == 3
+    return root is not None and root != "/" and real.startswith(root + "/") and len(os.path.relpath(real, root).split("/")) == 3
 
 
 def remove_folder(folder):
@@ -530,6 +541,9 @@ def remove_folder(folder):
 
 
 def sweep():
+    if scratch_root() is None:
+        say(f"not swept: paths.scratch {SCRATCH} holds the home folder or a folder the agent keeps; set it to a folder of its own")
+        return
     for folder in sorted(glob.glob(glob.escape(SCRATCH) + "/*/*/*")):
         owner, name, n = folder.split("/")[-3:]
         if not n.isdigit() or os.path.islink(folder) or not os.path.isdir(folder) or not inside_scratch(folder):

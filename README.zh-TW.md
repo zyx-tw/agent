@@ -66,6 +66,7 @@ scripts/agent chat <host>
 | `tasks.repos` | 哪些 repo 的 issue 會開工作分頁 | 不開工單 |
 | `tasks.label` | 標示工單的 label | `agent` |
 | `permissions.mode` | Claude Code 的權限模式。除了 `bypassPermissions`，每種都會先問你(agent 自己的工具除外) | `default` |
+| `permissions.allow` | agent 不用問就能用的 Claude Code 規則，加在它自己的之後 | 無 |
 
 全部的鍵、預設與規則：[docs/config.md](docs/config.md)。Schema：[schema/config.v1.schema.json](schema/config.v1.schema.json)。
 

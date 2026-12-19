@@ -74,6 +74,7 @@ jobs:
           python3 -m py_compile scripts/agent scripts/agent-tasks
           bash -n scripts/install.sh scripts/canary.sh
           test/agent-tasks-check.py
+          test/safety-check.py
 
   canary:
     runs-on: ubuntu-latest

@@ -4,6 +4,14 @@
   agent chat <ssh-host>   talk to the home conversation from your own computer, over ssh
   agent report "<words>"  from a work tab: tell the home conversation something
   agent socket            print the daemon's socket path, from the config file
+  agent secret set <NAME>                   store a secret, read from standard input (never an argument)
+  agent secret list                         the names of the stored secrets
+  agent secret rm <NAME>                    remove one
+  agent secret run <NAME>[,<NAME>…] -- <command>
+                          run a command with the secrets in its environment, under those names; each value
+                          is masked in what the command prints
+  agent job <name> -- <command>             run a long command as a systemd user unit, agent-job-<name>: it
+                          outlives the tab and a restart. See it with `journalctl --user -u agent-job-<name>`
 
 `agent chat` reaches the daemon through `ssh -W <socket> <host>`, so the daemon sees an ssh session of the host's
 user: the owner. Only the owner may answer the agent's questions and permission requests. In the chat:
@@ -14,7 +22,7 @@ user: the owner. Only the owner may answer the agent's questions and permission 
   /esc        decline it
   /quit       leave (the conversations go on)
 """
-import json, os, socket, subprocess, sys, threading
+import base64, getpass, json, os, re, socket, subprocess, sys, threading
 
 HOME = os.path.expanduser("~")
 
@@ -166,9 +174,143 @@ def chat(host):
     talk.close()
 
 
+# ---------- secrets ----------
+#
+# A secret is a file in the store, mode 0600, named after it. The agent never reads one: the host's gate refuses any
+# tool call that names the store, and `run` hands the values only to the command it starts, masking them in its
+# output. `set` reads the value from standard input, so it never appears in a command line or a transcript.
+
+NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,63}")
+
+
+def store():
+    return os.environ.get("AGENT_SECRETS") or HOME + "/.config/agent/secrets"
+
+
+def secret_name(name):
+    if not NAME.fullmatch(name or ""):
+        sys.exit(f"agent secret: {name!r} is not a name: capital letters, digits and _, as an environment variable")
+    return name
+
+
+def secret_set(name):
+    name = secret_name(name)
+    value = getpass.getpass(f"{name}: ") if sys.stdin.isatty() else sys.stdin.read()
+    value = value[:-1] if value.endswith("\n") else value
+    if not value:
+        sys.exit("agent secret: empty value, nothing stored")
+    folder = store()
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    os.chmod(folder, 0o700)
+    temp = f"{folder}/.{name}.{os.getpid()}"
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write(value)
+    os.replace(temp, f"{folder}/{name}")
+    print(f"stored {name}")
+
+
+def secret_names():
+    try:
+        return sorted(n for n in os.listdir(store()) if NAME.fullmatch(n))
+    except FileNotFoundError:
+        return []
+
+
+def secret_rm(name):
+    path = f"{store()}/{secret_name(name)}"
+    if not os.path.exists(path):
+        sys.exit(f"agent secret: no secret {name}")
+    os.remove(path)
+    print(f"removed {name}")
+
+
+def masks(values):
+    """Each value and its base64 form, longest first, with what is printed in its place."""
+    found = []
+    for name, value in values.items():
+        raw = value.encode()
+        if len(raw) < 4:
+            continue
+        found.append((raw, f"[secret {name}]".encode()))
+        if len(raw) >= 8:
+            found.append((base64.b64encode(raw), f"[secret {name}]".encode()))
+    return sorted(found, key=lambda m: -len(m[0]))
+
+
+def mask(line, found):
+    for raw, shown in found:
+        line = line.replace(raw, shown)
+    return line
+
+
+def secret_run(names, command):
+    if not command:
+        sys.exit("agent secret run: no command after --")
+    values = {}
+    for name in names.split(","):
+        name = secret_name(name.strip())
+        try:
+            with open(f"{store()}/{name}", encoding="utf-8") as f:
+                values[name] = f.read()
+        except FileNotFoundError:
+            sys.exit(f"agent secret run: no secret {name}; the owner stores it with `agent secret set {name}`")
+    found = masks(values)
+    try:
+        child = subprocess.Popen(command, env={**os.environ, **values}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as error:
+        sys.exit(f"agent secret run: {error}")
+
+    def pump(source, sink):
+        for line in iter(source.readline, b""):
+            sink.write(mask(line, found))
+            sink.flush()
+
+    threads = [threading.Thread(target=pump, args=(child.stdout, sys.stdout.buffer)),
+               threading.Thread(target=pump, args=(child.stderr, sys.stderr.buffer))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    sys.exit(child.wait())
+
+
+def secret(args):
+    sub = args[0] if args else ""
+    if sub == "set" and len(args) == 2:
+        secret_set(args[1])
+    elif sub == "list" and len(args) == 1:
+        print("\n".join(secret_names()))
+    elif sub == "rm" and len(args) == 2:
+        secret_rm(args[1])
+    elif sub == "run" and len(args) >= 3 and args[2] == "--":
+        secret_run(args[1], args[3:])
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+
+
+# ---------- long jobs ----------
+
+def job(args):
+    """A long command as a transient systemd user unit: a tab's close or a daemon restart does not end it."""
+    if len(args) < 3 or args[1] != "--" or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", args[0]):
+        sys.exit("usage: agent job <name: a-z, 0-9, -> -- <command>")
+    runner = os.environ.get("AGENT_SYSTEMD_RUN") or "systemd-run"
+    unit = f"agent-job-{args[0]}"
+    out = subprocess.run([runner, "--user", "--unit", unit, "--collect", "--same-dir", "--quiet", "--", *args[2:]])
+    if out.returncode != 0:
+        sys.exit(f"agent job: systemd-run failed ({out.returncode}); is a unit {unit} already running?")
+    print(f"started {unit}: journalctl --user -u {unit} -f, systemctl --user status {unit}")
+
+
 def main(args):
     command = args[0] if args else ""
-    if command == "report":
+    if command == "secret":
+        secret(args[1:])
+    elif command == "job":
+        job(args[1:])
+    elif command == "report":
         report(" ".join(args[1:]))
     elif command == "socket":
         print(socket_path())

@@ -129,6 +129,14 @@ Headless.homeAsked = { Headless.shared.announce(["type": "agent_home_asked", "te
 // Without its socket the daemon is of no use: it stops, and systemd starts it again. Until the gate opens, a request
 // that would start or reach a conversation hears why it cannot yet (`Gate`).
 guard Clients.serve() else { exit(1) }
+// A user that can become root could turn every gate off: no conversation starts, and a client hears why.
+if let refused = Privilege.refusal(uid: getuid(), groups: Privilege.groups(), sudoNoPassword: Privilege.sudoNoPassword(),
+                                   allowed: config.privileged) {
+    say("refused: \(refused)")
+    Gate.set(refused)
+    dispatchMain()
+}
+if config.privileged { say("warning: permissions.privileged is set; the agent may become root on this host") }
 DispatchQueue.global().async {
     waitForSignIn(config)
     // The tabs a previous agentd left running are taken over before the gate opens: no second Claude Code may start

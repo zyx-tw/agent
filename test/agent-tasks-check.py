@@ -44,4 +44,12 @@ try:
     expect(False, "remove_folder refuses a folder outside the scratch folder")
 except OSError:
     expect(os.path.isdir(work + "/outside/a/b/c"), "remove_folder refuses a folder outside the scratch folder")
+# A scratch folder that holds a folder the agent keeps sweeps nothing: set to the home folder, or above the state.
+kept_scratch = tasks.SCRATCH
+for wrong, what in [(tasks.HOME, "the home folder"), (work, "a folder above the state folder"), ("/", "the root folder")]:
+    tasks.SCRATCH = wrong
+    expect(tasks.scratch_root() is None and not tasks.inside_scratch(wrong + "/alex-example/tasks/1"),
+           f"a scratch folder set to {what} is refused")
+tasks.SCRATCH = kept_scratch
+expect(tasks.scratch_root() is not None, "the scratch folder of the config is taken")
 sys.exit(1 if failed else 0)

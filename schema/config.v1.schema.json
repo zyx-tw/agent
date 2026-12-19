@@ -164,6 +164,23 @@
             "bypassPermissions"
           ],
           "default": "default"
+        },
+        "allow": {
+          "description": "Claude Code permission rules the agent may use without asking, added to its own (for example Bash(npm test)). The gates still ask before mail, deletes and changes to the agent's setup, and credentials stay unreadable.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "default": []
+        },
+        "privileged": {
+          "description": "Let the agent run as a user that can become root: sudo with no password, or the docker, lxd, incus-admin, libvirt or kvm-admin group. The daemon refuses such a user otherwise. It refuses root always.",
+          "type": "boolean",
+          "default": false
         }
       }
     },

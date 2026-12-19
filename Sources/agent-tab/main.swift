@@ -21,20 +21,18 @@ func log(_ text: String) { FileHandle.standardError.write(Data(("agent-tab: " + 
 
 // MARK: The hook
 
-/// Claude Code runs this for a question or a permission: it hands the call to agent-tab and prints the answer. With
-/// agent-tab gone it prints nothing, and Claude Code asks on its own screen.
-func hook(_ path: String) -> Never {
-    let call = FileHandle.standardInput.readDataToEndOfFile()
+/// Hands one hook call to agent-tab at `path` and returns its answer line; nil with no agent-tab there.
+func handOn(_ call: Data, to path: String) -> Data? {
     let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
     let bytes = Array(path.utf8)
-    guard fd >= 0, bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { exit(0) }
+    guard fd >= 0, bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return nil }
     withUnsafeMutableBytes(of: &address.sun_path) { raw in for (i, b) in bytes.enumerated() { raw[i] = b } }
     let connected = withUnsafePointer(to: &address) {
         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
     }
-    guard connected == 0 else { exit(0) }
+    guard connected == 0 else { close(fd); return nil }
     let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     var line = call.filter { $0 != 0x0A }
     line.append(0x0A)
@@ -46,11 +44,48 @@ func hook(_ path: String) -> Never {
         if answer.contains(0x0A) { break }
     }
     if let end = answer.firstIndex(of: 0x0A) { answer = answer[..<end] }
-    FileHandle.standardOutput.write(answer)
+    return answer.isEmpty ? nil : answer
+}
+
+/// Claude Code runs this for a question or a permission: it hands the call to agent-tab and prints the answer. With
+/// agent-tab gone it prints nothing, and Claude Code asks on its own screen.
+func hook(_ path: String) -> Never {
+    if let answer = handOn(FileHandle.standardInput.readDataToEndOfFile(), to: path) { FileHandle.standardOutput.write(answer) }
     exit(0)
 }
 
+/// Claude Code runs this before every tool call: the host's gate (`Guard`). A call that passes gets no answer, and
+/// Claude Code's own rules decide. One that reads a credential is refused. One that sends mail, deletes or changes
+/// the agent's setup waits for the owner through agent-tab, and is refused when nobody can be asked.
+func guardCall(_ path: String) -> Never {
+    func refuse(_ why: String) -> Never {
+        print(ClaudeTUI.hookOutput(event: "PreToolUse", response: ["behavior": "deny", "message": why]))
+        exit(0)
+    }
+    let data = FileHandle.standardInput.readDataToEndOfFile()
+    guard var call = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+        refuse("The agent's gate could not read this call.")
+    }
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    let verdict = Guard.judge(tool: call["tool_name"] as? String ?? "", input: call["tool_input"] as? [String: Any] ?? [:],
+                              cwd: call["cwd"] as? String, home: home)
+    switch verdict {
+    case .pass:
+        exit(0)
+    case .refuse(let why):
+        refuse(why)
+    case .confirm(let why):
+        call["agent_guard"] = why
+        guard let line = try? JSONSerialization.data(withJSONObject: call), let answer = handOn(line, to: path) else {
+            refuse("Refused: \(why) The owner could not be asked, so it did not run.")
+        }
+        FileHandle.standardOutput.write(answer)
+        exit(0)
+    }
+}
+
 if arguments.first == "hook" { hook(arguments.count > 1 ? arguments[1] : "") }
+if arguments.first == "guard" { guardCall(arguments.count > 1 ? arguments[1] : "") }
 
 // MARK: Arguments
 
@@ -188,9 +223,12 @@ func quoted(_ word: String) -> String { "'" + word.replacingOccurrences(of: "'",
 
 /// Starts Claude Code in this tab's own tmux server, the server's first and only pane.
 func startClaude() -> Bool {
-    let hookCall = quoted(CommandLine.arguments[0].hasPrefix("/") ? CommandLine.arguments[0] : (Bundle.main.executablePath ?? CommandLine.arguments[0]))
-        + " hook " + quoted(hookSocket)
-    let settings = ClaudeTUI.settings(hook: hookCall, effort: wanted.effort, plugins: wanted.plugins, memory: memory)
+    let binary = quoted(CommandLine.arguments[0].hasPrefix("/") ? CommandLine.arguments[0] : (Bundle.main.executablePath ?? CommandLine.arguments[0]))
+    let hookCall = binary + " hook " + quoted(hookSocket)
+    // Home is the conversation with the voice file; a work tab has a note instead.
+    let settings = ClaudeTUI.settings(hook: hookCall, guard: binary + " guard " + quoted(hookSocket), effort: wanted.effort,
+                                      plugins: wanted.plugins, memory: memory, home: voice != nil,
+                                      allow: AgentConfig.current.allow)
     state.lock.lock()
     let args = ClaudeTUI.arguments(session: state.session, resume: resume, mode: mode, model: wanted.model, settings: settings, voice: voice,
                                    note: note, mcp: mcp)
