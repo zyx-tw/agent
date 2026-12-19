@@ -20,6 +20,8 @@ An agent host runs Claude Code day and night with nobody watching each step. The
 2. It asks you about a call that sends mail, deletes data, or changes the agent's setup. You see the command and the reason in chat, and answer with `/1` (yes) or `/esc` (no). When nobody can be asked, the call does not run.
 3. It passes every other call on to Claude Code's permission rules and mode.
 
+`test/daemon-check.sh` runs the gate end to end with a stand-in Claude Code: a credential read is refused with nobody asked, and a delete waits until the person says no and then does not run.
+
 The gate reads a shell command as words. It finds a command behind `sudo`, `xargs`, `bash -c`, `ssh <host>`, `find -exec`, `$(…)` and the agent's own `agent secret run` and `agent job`. It cannot see inside a script file or an encoded string. In every mode but `bypassPermissions`, Claude Code asks you before such a command anyway.
 
 ## Secrets
