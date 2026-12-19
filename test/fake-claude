@@ -1,0 +1,175 @@
+#!/usr/bin/python3 -I
+"""A stand-in for Claude Code, for the daemon check (test/daemon-check.sh). It answers the two commands agentd runs
+before a conversation (`--version`, `auth status --json`) and plays the interactive mode in a terminal: a prompt between
+two rules and a footer, bracketed paste and Return, a transcript as Claude Code writes it, a session file, and its
+permission requests asked through the hook `--settings` names. It starts two children, one in its process group (as
+Claude Code starts its MCP servers) and one that leaves it (as the Bash tool's shells do), so the check can see that
+closing a tab stops both.
+
+Without `"tui": "default"` in its settings it stops at a menu, as Claude Code offers its fullscreen renderer to a new
+install; nothing typed gets past it.
+
+What it did goes to files beside it: `starts` (each start's arguments, folder and settings) and `answers` (each hook's
+answer). Words it acts on: "need permission" (a permission request for a shell command); any other words are answered
+"hi", then "All done.".
+"""
+import json, os, re, select, signal, subprocess, sys, threading, time, tty, uuid
+
+here = os.path.dirname(os.path.abspath(__file__))
+args = sys.argv[1:]
+
+if args[:1] == ["--version"]:
+    print(os.environ.get("FAKE_CLAUDE_VERSION", "0.0.0") + " (Claude Code)")
+    sys.exit(0)
+if args[:3] == ["auth", "status", "--json"]:
+    print(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "email": "alex@example.com"}))
+    sys.exit(0)
+
+
+def flag(name):
+    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+
+
+def record(name, obj):
+    with open(os.path.join(here, name), "a") as f:
+        f.write(json.dumps(obj) + "\n")
+
+
+settings = json.loads(flag("--settings") or "{}")
+session = (flag("--session-id") or flag("--resume") or str(uuid.uuid4())).lower()
+record("starts", {"argv": args, "cwd": os.getcwd(), "settings": settings})
+config = os.path.join(os.path.expanduser("~"), ".claude")
+# Claude Code names a folder's transcripts after the folder: every character but a letter or a digit becomes `-`.
+projects = os.path.join(config, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.getcwd()))
+os.makedirs(projects, exist_ok=True)
+os.makedirs(os.path.join(config, "sessions"), exist_ok=True)
+# Named after this fixture's folder, so the check counts its own children and no other run's.
+child = os.path.join(here, "child")
+children = [subprocess.Popen(["bash", "-c", f'exec -a "{child}" sleep 99999']),
+            subprocess.Popen(["setsid", "bash", "-c", f'exec -a "{child}" sleep 99998'])]
+
+lock = threading.RLock()
+state = {"input": "", "working": False, "promo": settings.get("tui") != "default"}
+
+
+def write_session():
+    with open(os.path.join(config, "sessions", f"{os.getpid()}.json"), "w") as f:
+        json.dump({"pid": os.getpid(), "sessionId": session, "cwd": os.getcwd(), "startedAt": int(time.time() * 1000),
+                   "status": "busy" if state["working"] else "idle"}, f)
+
+
+def row(obj):
+    obj.setdefault("sessionId", session)
+    obj.setdefault("entrypoint", "cli")
+    with open(os.path.join(projects, session + ".jsonl"), "a") as f:
+        f.write(json.dumps(obj, separators=(",", ":")) + "\n")
+
+
+def assistant(text):
+    row({"type": "assistant", "uuid": str(uuid.uuid4()),
+         "message": {"role": "assistant", "model": flag("--model") or "claude-opus-5-5", "content": [{"type": "text", "text": text}]}})
+
+
+def draw():
+    with lock:
+        rule = "─" * 80
+        if state["promo"]:
+            screen = ["A new look for the stand-in", "", "  Try the fullscreen renderer?", "  ❯ Yes, switch to it",
+                      "    Not now", "", "  Enter to confirm · Esc to cancel"]
+        else:
+            foot = "  ? for shortcuts" + (" · esc to interrupt" if state["working"] else "")
+            screen = ["Claude Code (stand-in)", "", rule, "❯ " + state["input"].replace("\n", " "), rule, foot]
+    os.write(1, ("\x1b[2J\x1b[H" + "\r\n".join(screen)).encode())
+
+
+def permission(tool, tool_input, label):
+    """Asks through the PermissionRequest hook `--settings` names, as Claude Code does in the default mode, and keeps
+    the answer. The hook blocks until someone answers."""
+    hooks = settings.get("hooks", {}).get("PermissionRequest", [])
+    command = hooks[0]["hooks"][0]["command"] if hooks else None
+    if not command:
+        record("answers", {"id": label, "behavior": None})
+        return None
+    call = {"hook_event_name": "PermissionRequest", "tool_name": tool, "tool_input": tool_input,
+            "tool_use_id": "t-" + label, "session_id": session, "cwd": os.getcwd(), "permission_mode": flag("--permission-mode")}
+    done = subprocess.run(command, shell=True, input=json.dumps(call), capture_output=True, text=True)
+    decision = json.loads(done.stdout or "{}").get("hookSpecificOutput", {}).get("decision", {})
+    record("answers", {"id": label, "behavior": decision.get("behavior"), "updatedInput": decision.get("updatedInput")})
+    return decision.get("behavior")
+
+
+def turn(text):
+    row({"type": "user", "uuid": str(uuid.uuid4()), "message": {"role": "user", "content": text}})
+    if "need permission" in text:
+        behavior = permission("Bash", {"command": "touch made-by-the-stand-in"}, "p1")
+        assistant("Ran it." if behavior == "allow" else "Not allowed, so I did not run it.")
+    else:
+        assistant("hi")
+        time.sleep(1)
+        assistant("All done.")
+    row({"type": "system", "subtype": "turn_duration", "durationMs": 1})
+
+
+def work(text):
+    with lock:
+        state["working"] = True
+    write_session()
+    draw()
+    turn(text)
+    with lock:
+        state["working"] = False
+    write_session()
+    draw()
+
+
+def submit():
+    with lock:
+        text, state["input"] = state["input"].strip(), ""
+        busy = state["working"]
+    draw()
+    if text and not busy:
+        threading.Thread(target=work, args=(text,), daemon=True).start()
+
+
+# Claude Code lives on when its terminal goes (tmux's SIGHUP): only being asked to end ends it.
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
+write_session()
+tty.setraw(0)
+os.write(1, b"\x1b[?2004h")
+draw()
+buffer = b""
+while True:
+    ready, _, _ = select.select([0], [], [], 0.05)
+    if ready:
+        try:
+            chunk = os.read(0, 65536)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            while True:
+                time.sleep(60)
+        buffer += chunk
+    while buffer:
+        if state["promo"]:
+            # The menu takes every key and lets nothing through: only a setting starts without it.
+            buffer = b""
+            break
+        if buffer.startswith(b"\x1b[200~"):
+            end = buffer.find(b"\x1b[201~")
+            if end < 0:
+                break
+            with lock:
+                state["input"] += buffer[6:end].decode("utf-8", "replace")
+            buffer = buffer[end + 6:]
+            draw()
+        elif buffer[:1] == b"\x1b":
+            buffer = buffer[1:]
+        elif buffer[:1] == b"\r":
+            buffer = buffer[1:]
+            submit()
+        else:
+            with lock:
+                state["input"] += buffer[:1].decode("latin-1")
+            buffer = buffer[1:]
+            draw()

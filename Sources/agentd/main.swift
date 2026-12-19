@@ -96,8 +96,8 @@ func waitForSignIn(_ config: AgentConfig) {
             status = out.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
         }
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let settings = FileManager.default.contents(atPath: home + "/.claude.json")
+        // Beside Claude Code's own folder, as it keeps them: the home folder's, or a check's (`AGENT_CLAUDE_HOME`).
+        let settings = FileManager.default.contents(atPath: Headless.account.deletingLastPathComponent().appendingPathComponent(".claude.json").path)
         guard let missing = SignIn.missing(status: status, settings: settings, folder: config.projects, email: config.email) else {
             if told != nil { say("claude: signed in and set up") }
             return
