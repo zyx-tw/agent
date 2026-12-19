@@ -30,6 +30,7 @@ async function api(path, options = {}) {
 
 function showSignIn() {
   if (state.events) { state.events.close(); state.events = null; }
+  $("offline").hidden = true;
   $("chat").hidden = true;
   $("sign-in").hidden = false;
   $("code").focus();
@@ -58,9 +59,19 @@ $("sign-in-form").addEventListener("submit", async (event) => {
 
 // ---- Chat
 
+function showOffline() {
+  $("sign-in").hidden = true;
+  $("chat").hidden = true;
+  $("offline").hidden = false;
+}
+
+$("retry").addEventListener("click", () => start());
+window.addEventListener("online", () => { if (!$("offline").hidden) start(); });
+
 async function start() {
   const ok = await load();
   if (!ok) return;
+  $("offline").hidden = true;
   $("sign-in").hidden = true;
   $("chat").hidden = false;
   listen();
@@ -86,6 +97,8 @@ async function load() {
     draw();
     return true;
   } catch {
+    // Nothing shown yet: the whole screen says so, and tries again when the network is back.
+    if (!state.name) { showOffline(); return false; }
     showProblem("No connection. Check the network and try again.");
     return true;
   } finally {
