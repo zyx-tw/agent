@@ -18,9 +18,10 @@ Read [README.md](README.md) first.
 ```sh
 AGENT_CONFIG=test/fixtures/config.json swift test
 test/agent-tasks-check.py
+swift build -c release --product agentd && swift build -c release --product agent-tab && test/daemon-check.sh
 scripts/canary.sh
 scripts/check-config.sh
 scripts/check-alint-rules.sh
 ```
 
-Swift 6.4 builds the code; the scripts need `pipx`, Node 22, tmux and curl. CI runs all of them on every pull request and on main.
+Swift 6.4 builds the code; the scripts need `pipx`, Node 22, tmux and curl, and the daemon check a user manager (`systemctl --user`). CI runs all of them on every pull request and on main.

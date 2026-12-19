@@ -42,6 +42,28 @@ jobs:
       - name: Test
         run: swift test --skip-build
 
+  daemon:
+    # On the runner itself, not in a container: agentd runs as a user service with its cgroup delegated.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build agentd and agent-tab
+        # In the Swift image, with the Swift libraries linked in, so the programs run on the runner as they are.
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src swift:6.4 bash -c \
+            'swift build -c release --static-swift-stdlib --product agentd && swift build -c release --static-swift-stdlib --product agent-tab'
+      - name: Install tmux
+        run: sudo apt-get install -y tmux
+      - name: Start the user manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 100); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 0.2; done
+          systemctl --user show-environment >/dev/null
+      - name: Check agentd end to end
+        run: test/daemon-check.sh .build/release
+
   scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 10
