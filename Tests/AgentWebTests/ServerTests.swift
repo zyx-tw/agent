@@ -71,9 +71,10 @@ struct Fixture {
             if hello["messages"] != nil {
                 return ["messages": [
                     ["id": "a", "role": "user", "text": "hi", "at": 1.0],
+                    ["id": "d", "role": "user", "text": "again"],
                     ["id": "b", "role": "tool", "text": "Bash: ls"],
                     ["id": "c", "role": "assistant", "text": "Hello **Alex**"],
-                ]]
+                ], "sent": ["d": "2b3c0000-0000-4000-8000-00000000000d"]]
             }
             if hello["screen"] != nil { return pane }
             return ["ok": true]
@@ -167,7 +168,9 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
             let headers = try await signedIn(client, f.store)
             let chat = object(try await client.execute(uri: "/api/chat", method: .get, headers: headers))
             let rows = chat["messages"] as! [[String: Any]]
-            #expect(rows.map { $0["role"] as! String } == ["owner", "agent"])
+            #expect(rows.map { $0["role"] as! String } == ["owner", "owner", "agent"])
+            // The owner's rows carry the id the page sent them with; the agent's carry none.
+            #expect(rows.map { $0["sent"] as? String } == ["a", "2b3c0000-0000-4000-8000-00000000000d", nil])
             #expect(chat["name"] as? String == "Mochi")
             #expect(chat["card"] == nil)
 
@@ -184,6 +187,17 @@ func signedIn(_ client: some TestClientProtocol, _ store: Store) async throws ->
 
             #expect(try await client.execute(uri: "/api/sign-out", method: .post, headers: headers).status == .ok)
             #expect(try await client.execute(uri: "/api/chat", method: .get, headers: headers).status == .unauthorized)
+        }
+    }
+
+    @Test func readingRenewsTheCookie() async throws {
+        let f = try Fixture()
+        try await f.app.test(.router) { client in
+            let headers = try await signedIn(client, f.store)
+            let read = try await client.execute(uri: "/api/chat", method: .get, headers: headers)
+            let cookie = read.headers[.setCookie] ?? ""
+            #expect(cookie.hasPrefix("session=") && cookie.contains("Max-Age=2592000") && cookie.contains("HttpOnly"))
+            #expect(cookie.split(separator: ";").first == headers[.cookie].map { Substring($0) })
         }
     }
 

@@ -3,7 +3,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { name: "", rows: [], pending: [], card: null, working: false, events: null, loading: false, again: false };
+const state = { name: "", rows: [], pending: [], card: null, working: false, events: null, loading: false, again: false, heard: 0 };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function api(path, options = {}) {
   const init = { method: options.method || "GET", headers: {}, credentials: "same-origin" };
@@ -41,7 +42,7 @@ $("sign-in-form").addEventListener("submit", async (event) => {
   const button = event.submitter || $("sign-in-form").querySelector("button");
   button.disabled = true;
   $("sign-in-error").textContent = "";
-  let { status } = await api("/api/sign-in", { method: "POST", body: { code: $("code").value }, retry: true }).catch(() => ({ status: 0 }));
+  let { status } = await api("/api/sign-in", { method: "POST", body: { code: code($("code").value) }, retry: true }).catch(() => ({ status: 0 }));
   // A sign-in that arrived but whose answer was lost has used the code: the session cookie tells.
   if (status !== 200) status = (await api("/api/chat").catch(() => ({ status: 0 }))).status === 200 ? 200 : status;
   button.disabled = false;
@@ -55,6 +56,19 @@ $("sign-in-form").addEventListener("submit", async (event) => {
   } else {
     $("sign-in-error").textContent = "Sign-in failed. Try again.";
   }
+});
+
+/** The code in what was typed or pasted: "abcd-2345", "ABCD2345" or a whole line that holds it. */
+function code(typed) {
+  const found = typed.toUpperCase().match(/[A-Z0-9]{4}-?[A-Z0-9]{4}/g);
+  return found ? found[found.length - 1] : typed;
+}
+
+$("code").addEventListener("paste", (event) => {
+  const text = event.clipboardData?.getData("text");
+  if (!text) return;
+  event.preventDefault();
+  $("code").value = code(text);
 });
 
 // ---- Chat
@@ -76,6 +90,7 @@ async function start() {
   $("chat").hidden = false;
   listen();
   offerNotifications();
+  clearBadge();
   scrollToEnd();
 }
 
@@ -91,10 +106,12 @@ async function load() {
     state.rows = data.messages || [];
     state.working = !!data.working;
     state.card = data.card || null;
-    // A message the agent has received leaves the pending list.
-    const seen = new Set(state.rows.filter((r) => r.role === "owner").map((r) => r.text.trim()));
-    state.pending = state.pending.filter((p) => p.failed || !seen.has(p.text.trim()) || Date.now() - p.at < 1500);
+    // A message the agent has received leaves the pending list, by the id it was sent with.
+    const ids = new Set(state.rows.filter((r) => r.role === "owner").map((r) => r.sent));
+    state.pending = state.pending.filter((p) => !ids.has(p.id));
+    keepPending();
     draw();
+    resend();
     return true;
   } catch {
     // Nothing shown yet: the whole screen says so, and tries again when the network is back.
@@ -107,8 +124,10 @@ async function load() {
   }
 }
 
+/** A problem goes under the conversation; what was already there stays. */
 function showProblem(text) {
-  $("messages").replaceChildren(item("empty", text));
+  draw();
+  $("messages").append(item("problem", text));
 }
 
 function draw() {
@@ -295,6 +314,23 @@ async function press(key, seen, button) {
   load();
 }
 
+// ---- The screen: the page is as tall as what is visible, so the field stays above the iPhone keyboard.
+
+function fit() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const list = $("messages");
+  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  document.documentElement.style.setProperty("--height", `${Math.round(view.height)}px`);
+  document.documentElement.classList.toggle("keyboard", window.innerHeight - view.height > 120);
+  if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
+  if (atEnd) scrollToEnd();
+}
+
+window.visualViewport?.addEventListener("resize", fit);
+window.visualViewport?.addEventListener("scroll", fit);
+fit();
+
 // ---- Sending
 
 $("compose").addEventListener("submit", (event) => {
@@ -321,24 +357,57 @@ function grow() {
 }
 $("text").addEventListener("input", grow);
 
+/**
+ * Sends a message under its own id. The host takes an id once, so a message whose answer was lost is sent again
+ * without showing twice; one the phone dropped is kept on the phone until it goes.
+ */
 async function send(text, earlier) {
   const pending = earlier || { id: crypto.randomUUID(), text, at: Date.now() };
   pending.failed = false;
+  pending.sending = true;
   if (!earlier) state.pending.push(pending);
+  keepPending();
   draw();
   scrollToEnd();
-  const { status } = await api("/api/messages", { method: "POST", body: { text, id: pending.id } }).catch(() => ({ status: 0 }));
+  let status = 0;
+  for (let i = 0; i < 3 && status === 0; i++) {
+    if (i) await sleep(1000 * i);
+    ({ status } = await api("/api/messages", { method: "POST", body: { text, id: pending.id }, retry: true }).catch(() => ({ status: 0 })));
+  }
+  pending.sending = false;
   if (status === 401) return showSignIn();
-  if (status !== 200) pending.failed = true;
+  // No network: it waits on the phone and goes when the network is back. Refused by the host: the owner decides.
+  if (status !== 200 && status !== 0) pending.failed = true;
+  if (status === 200) pending.accepted = true;
+  keepPending();
   load();
 }
+
+/** Messages still on the phone after it was closed or lost the network go again. */
+function resend() {
+  for (const p of state.pending) {
+    // One kept from before this page opened is not on its way; one sent here gets a moment first.
+    if (!p.failed && !p.sending && !p.accepted && (p.kept || Date.now() - p.at > 3000)) send(p.text, p);
+  }
+}
+
+function keepPending() {
+  localStorage.setItem("pending", JSON.stringify(state.pending.map(({ id, text, at, failed }) => ({ id, text, at, failed }))));
+}
+
+try {
+  const day = Date.now() - 86_400_000;
+  state.pending = JSON.parse(localStorage.getItem("pending") || "[]").filter((p) => p.id && p.text && p.at > day).map((p) => ({ ...p, kept: true }));
+} catch { /* nothing kept */ }
 
 // ---- Live updates
 
 function listen() {
   if (state.events) state.events.close();
   const events = new EventSource("/api/events");
-  events.onmessage = () => load();
+  state.heard = Date.now();
+  // The host says "ping" every 25 seconds; a stream that went quiet, as after the phone slept, is opened again.
+  events.onmessage = (event) => { state.heard = Date.now(); if (event.data !== "ping") load(); };
   events.onerror = () => {
     // The browser tries again by itself; a closed stream after sign-out does not.
     if (events.readyState === EventSource.CLOSED) setTimeout(() => { if (!$("chat").hidden) listen(); }, 5000);
@@ -346,9 +415,29 @@ function listen() {
   state.events = events;
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && !$("chat").hidden) { load(); listen(); }
-});
+function wake() {
+  if ($("chat").hidden) return;
+  load();
+  listen();
+  clearBadge();
+}
+
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
+window.addEventListener("pageshow", (event) => { if (event.persisted) wake(); });
+window.addEventListener("online", wake);
+setInterval(() => {
+  if (document.visibilityState !== "visible" || $("chat").hidden) return;
+  if (Date.now() - state.heard > 70_000) wake();
+  else resend();
+}, 15_000);
+
+/** Read on screen means read: the app icon's count and the notifications go. */
+async function clearBadge() {
+  if (document.visibilityState !== "visible") return;
+  navigator.clearAppBadge?.().catch(() => {});
+  const registration = await navigator.serviceWorker?.getRegistration().catch(() => null);
+  for (const n of (await registration?.getNotifications().catch(() => [])) || []) n.close();
+}
 
 // ---- Menu
 
