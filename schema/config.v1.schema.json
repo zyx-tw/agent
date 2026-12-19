@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zyx-tw/agent/main/schema/config.v1.schema.json",
+  "title": "agent config v1",
+  "description": "The one config file of an agent host, at ~/.config/agent/config.json. It holds names, an account identifier, paths and task settings. It never holds a credential.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "owner"],
+  "properties": {
+    "$schema": {
+      "description": "Schema URL, for editor completion.",
+      "type": "string"
+    },
+    "version": {
+      "description": "Format version of this file. Always 1 for this schema.",
+      "const": 1
+    },
+    "name": {
+      "description": "The agent's name, picked by the owner. Chat shows it, and the lowercase form is its handle and tab tag.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9-]{0,31}$"
+    },
+    "owner": {
+      "description": "The person the agent works for.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "description": "How the agent addresses the owner in messages and prompts.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "github": {
+          "description": "The owner's GitHub login. Only tasks that this login opens or labels start a tab.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+        }
+      }
+    },
+    "account": {
+      "description": "The Claude account the host must use. An identifier only: sign-in goes through the official claude login, and this file stores no token or password.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "description": "Email of the Claude account. When set, the daemon starts no tab while claude is signed in to another account.",
+          "type": "string",
+          "format": "email",
+          "pattern": "^[^@\\s]+@[^@\\s]+$"
+        }
+      }
+    },
+    "tasks": {
+      "description": "GitHub issues that start work tabs. Leave it out to turn tasks off.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repos"],
+      "properties": {
+        "repos": {
+          "description": "Repositories to read issues from, as owner/repo.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+          }
+        },
+        "label": {
+          "description": "The label that marks an issue as a task. A task that waits for the owner gets waiting-<label>.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "default": "agent"
+        },
+        "maxTabs": {
+          "description": "Most task tabs open at once. Each tab holds a claude process, so 16 GB of memory fits about 6.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 3
+        },
+        "perHour": {
+          "description": "Most task tabs started in one hour.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "default": 4
+        }
+      }
+    },
+    "paths": {
+      "description": "Where the agent keeps its files. Each path takes ~ for the home folder.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "description": "Daemon state: tabs, tasks and logs.",
+          "type": "string",
+          "minLength": 1,
+          "default": "~/.local/state/agent"
+        },
+        "memory": {
+          "description": "The agent's memory, one Markdown file per fact. Keep it in git to back it up.",
+          "type": "string",
+          "minLength": 1,
+          "default": "~/.local/share/agent/memory"
+        },
+        "projects": {
+          "description": "Where tabs clone and open repositories.",
+          "type": "string",
+          "minLength": 1,
+          "default": "~/src"
+        },
+        "scratch": {
+          "description": "One folder per task for clones and temporary files. The daemon deletes it 1 day after the task closes.",
+          "type": "string",
+          "minLength": 1,
+          "default": "~/.cache/agent/scratch"
+        },
+        "socket": {
+          "description": "The daemon's Unix socket. Chat, tasks and tabs talk to the daemon through it.",
+          "type": "string",
+          "minLength": 1,
+          "default": "$XDG_RUNTIME_DIR/agent.sock"
+        }
+      }
+    }
+  }
+}

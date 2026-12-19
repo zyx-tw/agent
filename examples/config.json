@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/zyx-tw/agent/main/schema/config.v1.schema.json",
+  "version": 1,
+  "name": "Mochi",
+  "owner": {
+    "name": "Alex",
+    "github": "alex-example"
+  },
+  "account": {
+    "email": "alex@example.com"
+  },
+  "tasks": {
+    "repos": ["alex-example/tasks"],
+    "label": "mochi"
+  }
+}
