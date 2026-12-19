@@ -24,10 +24,10 @@ const words = zh ? {
   onHost: (n, t) => `${n} 在主機上等你處理「${t}」。`, waitsOnHost: (n) => `${n} 在主機上等你。`,
   notRunning: (n) => `${n} 沒有在執行。`, problem: "出了點問題，再試一次。",
 } : {
-  signIn: "Sign in", signingIn: "Signing in…", codeLabel: "Sign-in code",
+  signIn: "Login", signingIn: "Logging in…", codeLabel: "Login code",
   wrongCode: "That code is wrong or has expired.", noConnection: "No connection. Check the network and try again.",
-  signInFailed: "Sign-in failed. Try again.",
-  offline: "No connection.", retry: "Try again", message: "Message", send: "Send", answer: "Send", signOut: "Sign out",
+  signInFailed: "Login failed. Try again.",
+  offline: "No connection.", retry: "Try again", message: "Message", send: "Send", answer: "Send", signOut: "Logout",
   hello: (n) => `Say hello to ${n}.`, thinking: "Thinking", notSent: "Not sent. Tap to send again.", waiting: "Sends when the network is back",
   notify: (n) => `Get a notification when ${n} answers?`, turnOn: "Turn on", notNow: "Not now",
   onHost: (n, t) => `${n} asks for “${t}” on the host.`, waitsOnHost: (n) => `${n} waits for you on the host.`,

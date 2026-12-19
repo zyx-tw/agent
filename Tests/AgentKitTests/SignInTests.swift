@@ -12,7 +12,7 @@ import Testing
     }
 
     @Test func eachMissingStepSaysWhatToRun() {
-        #expect(SignIn.missing(status: status(#"{"loggedIn": false}"#), settings: ready, folder: "/home/a", email: nil)?.contains("not signed in") == true)
+        #expect(SignIn.missing(status: status(#"{"loggedIn": false}"#), settings: ready, folder: "/home/a", email: nil)?.contains("not logged in") == true)
         #expect(SignIn.missing(status: status("not json"), settings: ready, folder: "/home/a", email: nil) != nil)
         #expect(SignIn.missing(status: status(#"{"loggedIn": true, "email": "b@example.com"}"#), settings: ready, folder: "/home/a", email: "a@example.com")?.contains("b@example.com") == true)
         #expect(SignIn.missing(status: status(#"{"loggedIn": true}"#), settings: nil, folder: "/home/a", email: nil)?.contains("first-run") == true)

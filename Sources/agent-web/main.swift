@@ -22,12 +22,12 @@ switch CommandLine.arguments.dropFirst().first {
 case "code":
     guard let answer = Control.ask(path: control, ["code": true]) else { fail("the chat page does not run: systemctl --user start agent-web") }
     guard let code = answer["code"] as? String else { fail(answer["error"] as? String ?? "no code") }
-    print("Sign-in code: \(code)\nType it into the chat page within 10 minutes. It works once.")
+    print("Login code: \(code)\nType it into the chat page within 10 minutes. It works once.")
     exit(0)
 case "sign-out":
     guard let answer = Control.ask(path: control, ["signOut": true]) else { fail("the chat page does not run") }
-    guard answer["ok"] as? Bool == true else { fail(answer["error"] as? String ?? "not signed out") }
-    print("Signed out every browser. Notifications stay off until you sign in again.")
+    guard answer["ok"] as? Bool == true else { fail(answer["error"] as? String ?? "not logged out") }
+    print("Logged out every browser. Notifications stay off until you log in again.")
     exit(0)
 case nil, "serve":
     break

@@ -472,7 +472,7 @@ func mcpLogin(_ id: String, _ name: String) {
         let opened = Terminal.call(["new-window", "-d", "-P", "-F", "#{pane_id} #{pane_pid}", "-t", "agent:", "-c", folder,
                                     "bash", "-lc", "exec " + claudeCommand(["mcp", "login", name, "--no-browser"])])
         let parts = opened.output.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
-        guard opened.ok, parts.count == 2, let pid = Int32(parts[1]) else { return refuse(id, "Could not start signing in to \(name).") }
+        guard opened.ok, parts.count == 2, let pid = Int32(parts[1]) else { return refuse(id, "Could not start logging in to \(name).") }
         let pane = String(parts[0])
         // Its last screen stays once it ends: the sign-in says how it went as it leaves, and a pane that closed with
         // it would leave nothing to read (seen in CI, where it ends at once).
@@ -484,7 +484,7 @@ func mcpLogin(_ id: String, _ name: String) {
                 servers.lock.lock(); servers.logins[name] = (pane, pid); servers.lock.unlock()
                 var told: [String: Any] = ["authUrl": link.url, "callbackExpected": link.port != nil]
                 if let port = link.port { told["callbackPort"] = port }
-                log("signing in to an MCP server: the page is told")
+                log("logging in to an MCP server: the page is told")
                 return answer(id, told)
             }
             if case .some(let failed) = ClaudeTUI.signedIn(screen) {
@@ -495,7 +495,7 @@ func mcpLogin(_ id: String, _ name: String) {
             usleep(200_000)
         }
         _ = Terminal.call(["kill-pane", "-t", pane])
-        refuse(id, "Claude Code named no page to sign in to \(name) on.")
+        refuse(id, "Claude Code named no page to log in to \(name) on.")
     }
 }
 
@@ -503,7 +503,7 @@ func mcpLogin(_ id: String, _ name: String) {
 func mcpCallback(_ id: String, _ name: String, _ url: String) {
     DispatchQueue.global().async {
         servers.lock.lock(); let login = servers.logins.removeValue(forKey: name); servers.lock.unlock()
-        guard let login else { return refuse(id, "No sign-in to \(name) is waiting.") }
+        guard let login else { return refuse(id, "No login to \(name) is waiting.") }
         // Told only once the sign-in is over and the servers' last read forgotten: the next read sees it.
         func close() {
             // Claude Code keeps the sign-in as it leaves: it is let go by itself first.
@@ -513,12 +513,12 @@ func mcpCallback(_ id: String, _ name: String, _ url: String) {
         }
         guard let program = Terminal.front(in: login.pane, of: login.pid),
               Terminal.paste(url, to: login.pane, running: program), Terminal.enter(in: login.pane, running: program)
-        else { close(); return refuse(id, "The sign-in to \(name) is no longer on screen.") }
+        else { close(); return refuse(id, "The login to \(name) is no longer on screen.") }
         let end = Date().addingTimeInterval(45)
         while Date() < end {
             if case .some(let failed) = ClaudeTUI.signedIn(shown(login.pane)) {
                 close()
-                log("signing in to an MCP server: " + (failed == nil ? "done" : "failed"))
+                log("logging in to an MCP server: " + (failed == nil ? "done" : "failed"))
                 return failed.map { refuse(id, $0) } ?? answer(id, [:])
             }
             usleep(200_000)
@@ -527,7 +527,7 @@ func mcpCallback(_ id: String, _ name: String, _ url: String) {
         let last = shown(login.pane).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.suffix(3).joined(separator: " / ")
         close()
-        refuse(id, "Signing in to \(name) did not finish." + (last.isEmpty ? "" : " The screen says: " + last))
+        refuse(id, "Logging in to \(name) did not finish." + (last.isEmpty ? "" : " The screen says: " + last))
     }
 }
 
@@ -589,7 +589,7 @@ func control(_ id: String, _ request: [String: Any]) {
         mcpLogin(id, name)
     case "mcp_oauth_callback_url":
         guard let name = request["serverName"] as? String, let url = request["callbackUrl"] as? String,
-              url.hasPrefix("http://localhost") || url.hasPrefix("http://127.0.0.1") else { return refuse(id, "No callback to a sign-in.") }
+              url.hasPrefix("http://localhost") || url.hasPrefix("http://127.0.0.1") else { return refuse(id, "No callback to a login.") }
         mcpCallback(id, name, url)
     case "mcp_reconnect":
         // Claude Code connects its servers when it starts: the same conversation goes on in a new one, which uses
