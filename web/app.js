@@ -90,13 +90,24 @@ function signInScreen() {
 }
 
 function offlineScreen() {
+  return html`<main id="offline" className="center">${failure(words.noConnection, () => start())}</main>`;
+}
+
+// ---- The registry's states: what failed and one way out, and what an empty list says.
+
+/** The kit's error state: the outcome in a few words and Retry. With no network it says so instead of blaming the host. */
+function failure(text, retry, key) {
   return html`
-    <main id="offline" className="center">
-      <div className="flex flex-col items-center gap-4">
-        <p className="text-muted-foreground">${words.offline}</p>
-        <${ui.Button} variant="outline" onClick=${() => start()}>${words.retry}</${ui.Button}>
-      </div>
-    </main>`;
+    <${ui.ErrorState} key=${key} text=${text} offline=${!navigator.onLine} offlineText=${words.offline}
+      onRetry=${retry} retryLabel=${words.retry} />`;
+}
+
+/** The registry's empty state, written out here because the kit does not carry it yet. */
+function empty(text) {
+  return html`
+    <div data-slot="empty-state" className="flex flex-col items-center gap-5 py-10 text-center">
+      <p className="text-muted-foreground">${text}</p>
+    </div>`;
 }
 
 function chatScreen() {
@@ -150,8 +161,8 @@ function transcript() {
         </${ui.MessageContent}>
       </${ui.Message}>`);
   }
-  if (state.problem) items.push(html`<p key="problem" className="problem text-destructive">${state.problem}</p>`);
-  if (!items.length) return html`<p className="empty text-muted-foreground text-center">${words.hello(state.name)}</p>`;
+  if (state.problem) items.push(failure(state.problem, () => load(), "problem"));
+  if (!items.length) return empty(words.hello(state.name));
   return html`<${ui.MessageGroup}>${items}</${ui.MessageGroup}>`;
 }
 
