@@ -1,0 +1,54 @@
+# Config file
+
+An agent host has one config file: `~/.config/agent/config.json`. The schema is [schema/config.v1.schema.json](../schema/config.v1.schema.json) (JSON Schema 2020-12).
+
+The file holds names, one account identifier, paths and task settings. It never holds a credential. You sign in with the official `claude` login, and the credentials stay where `claude` keeps them.
+
+## Example
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/zyx-tw/agent/main/schema/config.v1.schema.json",
+  "version": 1,
+  "name": "Mochi",
+  "owner": { "name": "Alex", "github": "alex-example" },
+  "account": { "email": "alex@example.com" },
+  "tasks": { "repos": ["alex-example/tasks"], "label": "mochi" }
+}
+```
+
+The smallest valid file has `version`, `name` and `owner.name`: see [examples/minimal.json](../examples/minimal.json).
+
+## Keys
+
+| Key | Sets | Default |
+|-----|------|---------|
+| `version` | Format version. Always `1` | required |
+| `name` | The agent's name: 1 letter, then up to 31 letters, digits or `-`. Its lowercase form is the handle and the tab tag | required |
+| `owner.name` | How the agent addresses you | required |
+| `owner.github` | Your GitHub login. Only tasks from this login start a tab | none |
+| `account.email` | Your Claude account. The daemon starts no tab while `claude` uses another account | none (no check) |
+| `tasks.repos` | Repositories with task issues, as `owner/repo` | tasks off |
+| `tasks.label` | The label that marks a task. A task that waits for you gets `waiting-<label>` | `agent` |
+| `tasks.maxTabs` | Most task tabs open at once (1 to 16) | `3` |
+| `tasks.perHour` | Most task tabs started in one hour (1 to 60) | `4` |
+| `paths.state` | Daemon state: tabs, tasks and logs | `~/.local/state/agent` |
+| `paths.memory` | The agent's memory, one Markdown file per fact | `~/.local/share/agent/memory` |
+| `paths.projects` | Where tabs clone and open repositories | `~/src` |
+| `paths.scratch` | One folder per task. The daemon deletes it 1 day after the task closes | `~/.cache/agent/scratch` |
+| `paths.socket` | The daemon's Unix socket | `$XDG_RUNTIME_DIR/agent.sock` |
+
+## Rules
+
+- An unknown key fails the schema. A typo then shows at once, and a token field cannot slip in.
+- Each path takes `~` for your home folder.
+- One host has one owner and one Claude account. The product does not switch between accounts.
+- A change to the format gets a new schema file, `config.v2.schema.json`, and a new `version`.
+
+## Check a file
+
+```sh
+pipx run check-jsonschema --schemafile schema/config.v1.schema.json ~/.config/agent/config.json
+```
+
+The output is `ok -- validation done` for a valid file.
