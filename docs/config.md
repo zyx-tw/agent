@@ -37,7 +37,7 @@ The smallest valid file has `version`, `name` and `owner.name`: see [examples/mi
 | `paths.projects` | The folder every conversation starts in, and where tabs clone repositories. Trust it once with `claude` | `~/src` |
 | `paths.scratch` | One folder per task. The daemon deletes it 1 day after the task closes | `~/.cache/agent/scratch` |
 | `paths.socket` | The daemon's Unix socket | `$XDG_RUNTIME_DIR/agent.sock` |
-| `permissions.mode` | Claude Code's permission mode for every conversation: `default`, `acceptEdits`, `plan` or `bypassPermissions`. Every mode but `bypassPermissions` sends each permission request to you | `default` |
+| `permissions.mode` | Claude Code's permission mode for every conversation: `default`, `acceptEdits`, `plan` or `bypassPermissions`. Every mode but `bypassPermissions` sends each permission request to you, except for the agent's own tools (the `agent` MCP tools and `agent report`) | `default` |
 | `codex` | Whether home may open Codex tabs. Codex needs its own official login | `false` |
 
 ## Rules

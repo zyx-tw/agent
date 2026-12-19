@@ -63,7 +63,7 @@ scripts/agent chat <host>
 | `account.email` | 主机必须使用的 Claude 账号 | 无 |
 | `tasks.repos` | 哪些 repo 的 issue 会开工作标签页 | 不开工单 |
 | `tasks.label` | 标示工单的 label | `agent` |
-| `permissions.mode` | Claude Code 的权限模式。除了 `bypassPermissions`，每种都会先问你 | `default` |
+| `permissions.mode` | Claude Code 的权限模式。除了 `bypassPermissions`，每种都会先问你(agent 自己的工具除外) | `default` |
 
 全部的键、默认与规则：[docs/config.md](docs/config.md)。Schema：[schema/config.v1.schema.json](schema/config.v1.schema.json)。
 

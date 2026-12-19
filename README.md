@@ -63,7 +63,7 @@ One file, `~/.config/agent/config.json`, sets the agent's name, its owner, the C
 | `account.email` | The Claude account the host must use | none |
 | `tasks.repos` | Repositories whose issues start work tabs | tasks off |
 | `tasks.label` | The label that marks a task | `agent` |
-| `permissions.mode` | Claude Code's permission mode. Every mode but `bypassPermissions` asks you first | `default` |
+| `permissions.mode` | Claude Code's permission mode. Every mode but `bypassPermissions` asks you first, except for the agent's own tools | `default` |
 
 All keys, defaults and rules: [docs/config.md](docs/config.md). Schema: [schema/config.v1.schema.json](schema/config.v1.schema.json).
 
