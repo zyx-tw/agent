@@ -38,6 +38,7 @@ The smallest valid file has `version`, `name` and `owner.name`: see [examples/mi
 | `paths.scratch` | One folder per task. The daemon deletes it 1 day after the task closes | `~/.cache/agent/scratch` |
 | `paths.socket` | The daemon's Unix socket | `$XDG_RUNTIME_DIR/agent.sock` |
 | `permissions.mode` | Claude Code's permission mode for every conversation: `default`, `acceptEdits`, `plan` or `bypassPermissions`. Every mode but `bypassPermissions` sends each permission request to you | `default` |
+| `web.listen` | Where the chat page (`agent-web`) listens, as `host:port`. A proxy in front gives it HTTPS: see [docs/web.md](web.md) | `127.0.0.1:8790` |
 | `codex` | Whether home may open Codex tabs. Codex needs its own official login | `false` |
 
 ## Rules

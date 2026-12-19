@@ -167,6 +167,19 @@
         }
       }
     },
+    "web": {
+      "description": "The chat page (agent-web). A proxy in front of it gives HTTPS.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "listen": {
+          "description": "Where agent-web listens, as host:port. Keep the loopback address unless the proxy runs on another machine.",
+          "type": "string",
+          "pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9.-]+):[0-9]{1,5}$",
+          "default": "127.0.0.1:8790"
+        }
+      }
+    },
     "codex": {
       "description": "Whether home may open Codex tabs (tab_open with engine codex). Codex must be installed and signed in with its own official login.",
       "type": "boolean",

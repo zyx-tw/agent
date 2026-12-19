@@ -27,9 +27,13 @@ find_binary() {
 }
 
 mkdir -p "$bin" "$HOME/.config/agent" "$HOME/.config/systemd/user"
-install -m 0755 "$(find_binary agentd)" "$(find_binary agent-tab)" "$bin/"
+install -m 0755 "$(find_binary agentd)" "$(find_binary agent-tab)" "$(find_binary agent-web)" "$bin/"
+# The chat page's files, beside the binaries: agent-web finds them at ../share/agent/web.
+mkdir -p "$HOME/.local/share/agent/web"
+install -m 0644 "$here"/web/* "$HOME/.local/share/agent/web/"
 install -m 0755 "$here/scripts/agent" "$here/scripts/agent-tasks" "$bin/"
-install -m 0644 "$here/systemd/agent.service" "$here/systemd/agent-tasks.service" "$HOME/.config/systemd/user/"
+install -m 0644 "$here/systemd/agent.service" "$here/systemd/agent-tasks.service" "$here/systemd/agent-web.service" \
+  "$HOME/.config/systemd/user/"
 
 # Claude Code at the version this release was tested with, by Anthropic's own installer.
 if [ "$("$bin/claude" --version 2>/dev/null | cut -d' ' -f1)" != "$pin" ]; then
@@ -56,8 +60,8 @@ fi
 # The services run while you are logged out too.
 loginctl enable-linger "$USER" 2>/dev/null || sudo loginctl enable-linger "$USER"
 systemctl --user daemon-reload
-systemctl --user enable --now agent.service agent-tasks.service
-systemctl --user restart agent.service
+systemctl --user enable --now agent.service agent-tasks.service agent-web.service
+systemctl --user restart agent.service agent-web.service
 
 cat <<MSG
 install: done. Claude Code $pin is installed and does not update itself.
