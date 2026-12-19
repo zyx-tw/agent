@@ -54,7 +54,7 @@ $("sign-in-form").addEventListener("submit", async (event) => {
   } else if (status === 0) {
     $("sign-in-error").textContent = "No connection. Check the network and try again.";
   } else {
-    $("sign-in-error").textContent = "Sign-in failed. Try again.";
+    $("sign-in-error").textContent = "Login failed. Try again.";
   }
 });
 

@@ -66,7 +66,7 @@ public enum Server {
         }
 
         api.get("chat") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             do {
                 var state = try await chat.state()
                 state["name"] = settings.name
@@ -81,7 +81,7 @@ public enum Server {
         }
 
         api.get("events") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             let stream = await hub.join()
             return Response(
                 status: .ok,
@@ -96,7 +96,7 @@ public enum Server {
         }
 
         api.post("messages") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             let body = try await json(request)
             guard let text = body["text"] as? String, let id = body["id"] as? String, UUID(uuidString: id) != nil else {
                 return reply(400, ["error": "A message needs text and an id."])
@@ -109,7 +109,7 @@ public enum Server {
         }
 
         api.post("answer") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             let body = try await json(request)
             guard let seen = body["seen"] as? String, let answers = body["answers"] as? [String], !answers.isEmpty,
                   answers.count <= 8, answers.allSatisfy({ !$0.isEmpty && $0.count <= 2000 }) else {
@@ -121,7 +121,7 @@ public enum Server {
         }
 
         api.post("press") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             let body = try await json(request)
             let keys = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "escape"]
             guard let seen = body["seen"] as? String, let key = body["key"] as? String, keys.contains(key) else {
@@ -133,12 +133,12 @@ public enum Server {
         }
 
         api.get("push") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             return reply(200, ["key": Base64URL.encode(store.pushKey.publicKey.x963Representation)])
         }
 
         api.post("push") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             let body = try await json(request)
             guard let data = try? JSONSerialization.data(withJSONObject: body),
                   let subscription = try? JSONDecoder().decode(WebPush.Subscription.self, from: data), subscription.valid else {
@@ -149,7 +149,7 @@ public enum Server {
         }
 
         api.delete("push") { request, _ -> Response in
-            guard await owner(request, store) else { return reply(401, ["error": "Sign in."]) }
+            guard await owner(request, store) else { return reply(401, ["error": "Login first."]) }
             let body = try await json(request)
             if let endpoint = body["endpoint"] as? String { try await store.unsubscribe(endpoint: endpoint) }
             return reply(200, ["ok": true])
