@@ -5,7 +5,26 @@
   "description": "The one config file of an agent host, at ~/.config/agent/config.json. It holds names, an account identifier, paths and task settings. It never holds a credential.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "name", "owner"],
+  "required": [
+    "version",
+    "name",
+    "owner"
+  ],
+  "if": {
+    "required": [
+      "tasks"
+    ]
+  },
+  "then": {
+    "properties": {
+      "owner": {
+        "required": [
+          "name",
+          "github"
+        ]
+      }
+    }
+  },
   "properties": {
     "$schema": {
       "description": "Schema URL, for editor completion.",
@@ -24,7 +43,9 @@
       "description": "The person the agent works for.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
         "name": {
           "description": "How the agent addresses the owner in messages and prompts.",
@@ -33,7 +54,7 @@
           "maxLength": 64
         },
         "github": {
-          "description": "The owner's GitHub login. Only tasks that this login opens or labels start a tab.",
+          "description": "The owner's GitHub login. Required when tasks is set: only tasks that this login opens or labels start a tab.",
           "type": "string",
           "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
         }
@@ -56,7 +77,9 @@
       "description": "GitHub issues that start work tabs. Leave it out to turn tasks off.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["repos"],
+      "required": [
+        "repos"
+      ],
       "properties": {
         "repos": {
           "description": "Repositories to read issues from, as owner/repo.",
@@ -91,7 +114,7 @@
       }
     },
     "paths": {
-      "description": "Where the agent keeps its files. Each path takes ~ for the home folder.",
+      "description": "Where the agent keeps its files. A path may start with ~ for the home folder and may use $XDG_RUNTIME_DIR. No other expansion applies.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

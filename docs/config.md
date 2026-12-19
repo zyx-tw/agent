@@ -26,7 +26,7 @@ The smallest valid file has `version`, `name` and `owner.name`: see [examples/mi
 | `version` | Format version. Always `1` | required |
 | `name` | The agent's name: 1 letter, then up to 31 letters, digits or `-`. Its lowercase form is the handle and the tab tag | required |
 | `owner.name` | How the agent addresses you | required |
-| `owner.github` | Your GitHub login. Only tasks from this login start a tab | none |
+| `owner.github` | Your GitHub login. Only tasks from this login start a tab | required with `tasks` |
 | `account.email` | Your Claude account. The daemon starts no tab while `claude` uses another account | none (no check) |
 | `tasks.repos` | Repositories with task issues, as `owner/repo` | tasks off |
 | `tasks.label` | The label that marks a task. A task that waits for you gets `waiting-<label>` | `agent` |
@@ -41,7 +41,8 @@ The smallest valid file has `version`, `name` and `owner.name`: see [examples/mi
 ## Rules
 
 - An unknown key fails the schema. A typo then shows at once, and a token field cannot slip in.
-- Each path takes `~` for your home folder.
+- A path may start with `~` for your home folder and may use `$XDG_RUNTIME_DIR`. No other expansion applies.
+- `tasks` needs `owner.github`. Without it, anyone who can label an issue in `tasks.repos` could start a tab.
 - One host has one owner and one Claude account. The product does not switch between accounts.
 - A change to the format gets a new schema file, `config.v2.schema.json`, and a new `version`.
 
