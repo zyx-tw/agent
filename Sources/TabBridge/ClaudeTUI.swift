@@ -398,6 +398,9 @@ public enum ClaudeTUI {
                 "PreToolUse": [["matcher": "AskUserQuestion|ExitPlanMode", "hooks": call]],
                 "PermissionRequest": [["matcher": "*", "hooks": call]],
             ],
+            // The classic renderer, named, so no tab starts at the menu that offers the fullscreen one: the screens
+            // this bridge reads are the classic renderer's.
+            "tui": "default",
             // The host's own tools never wait for the owner: a tab must be able to report and to close its task.
             "permissions": ["allow": ["mcp__agent", "Bash(agent report:*)"]],
         ]

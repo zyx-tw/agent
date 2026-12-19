@@ -59,6 +59,7 @@ def read_config():
         "state": expand(paths.get("state", "~/.local/state/agent")),
         "scratch": expand(paths.get("scratch", "~/.cache/agent/scratch")),
         "socket": expand(paths.get("socket", "$XDG_RUNTIME_DIR/agent.sock")),
+        "projects": expand(paths.get("projects", "~/src")),
     }
 
 
@@ -75,8 +76,8 @@ GH = os.environ.get("GH_BIN", "gh")
 STATE_DIR = CONFIG["state"] + "/tasks"
 STATE = STATE_DIR + "/state.json"
 SCRATCH = CONFIG["scratch"]
-# Claude Code keeps a conversation started in the home folder under this folder.
-PROJECTS = HOME + "/.claude/projects/" + HOME.replace("/", "-").replace(".", "-")
+# Claude Code keeps a conversation under a folder named for the folder it started in: paths.projects for every tab.
+PROJECTS = HOME + "/.claude/projects/" + re.sub(r"[^A-Za-z0-9]", "-", CONFIG["projects"])
 IDLE = float(os.environ.get("AGENT_TASKS_IDLE", "1800"))
 TICK = float(os.environ.get("AGENT_TASKS_TICK", "60"))
 WAIT = float(os.environ.get("AGENT_TASKS_WAIT", "90"))

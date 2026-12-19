@@ -26,7 +26,7 @@ sudo apt install -y tmux gh python3
 git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # 需要 Swift 6.4
 scripts/install.sh
-claude                                          # 跑 1 次：完成設定、登入、信任家目錄，再 /exit
+mkdir -p ~/src && cd ~/src && claude             # 跑 1 次：完成設定、登入、信任 ~/src，再 /exit
 gh auth login                                   # 用工單才要：能讀寫你工單 issue 的帳號
 ```
 

@@ -338,6 +338,7 @@ private func tasks(_ lines: [[String: Any]]) -> [String]? {
     let text = ClaudeTUI.settings(hook: "/bin/agent-tab hook /run/x.sock", effort: "high", plugins: ["a@b": false])
     let object = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
     #expect(object["skipDangerousModePermissionPrompt"] as? Bool == true)
+    #expect(object["tui"] as? String == "default")
     #expect(object["effortLevel"] as? String == "high")
     #expect((object["enabledPlugins"] as? [String: Bool])?["a@b"] == false)
     let hooks = try #require(object["hooks"] as? [String: Any])

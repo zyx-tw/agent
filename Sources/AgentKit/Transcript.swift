@@ -629,7 +629,6 @@ public enum Transcript {
     /// The folders a picture Claude names by its path may come from, resolved: its scratch space and the
     /// temporary folders. Anything else on the host, however it is named, is never read for a client.
     public static var pictureRoots: [String] {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
         let roots = [AgentConfig.current.scratch, "/tmp"]
         return roots.compactMap(resolved)
     }

@@ -98,7 +98,7 @@ func waitForSignIn(_ config: AgentConfig) {
         }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let settings = FileManager.default.contents(atPath: home + "/.claude.json")
-        guard let missing = SignIn.missing(status: status, settings: settings, home: home, email: config.email) else {
+        guard let missing = SignIn.missing(status: status, settings: settings, folder: config.projects, email: config.email) else {
             if told != nil { say("claude: signed in and set up") }
             return
         }

@@ -131,7 +131,7 @@
           "default": "~/.local/share/agent/memory"
         },
         "projects": {
-          "description": "Where tabs clone and open repositories.",
+          "description": "The folder every conversation starts in, and where tabs clone repositories. The owner trusts it once with claude.",
           "type": "string",
           "minLength": 1,
           "default": "~/src"

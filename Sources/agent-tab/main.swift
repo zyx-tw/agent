@@ -67,7 +67,9 @@ let voice = value("--voice")
 /// Claude Code's permission mode, from the config: `default` unless the owner chose another.
 let mode = value("--permission-mode").flatMap { AgentConfig.modes.contains($0) ? $0 : nil } ?? "default"
 let claude = ProcessInfo.processInfo.environment["AGENT_CLAUDE"].flatMap { $0.isEmpty ? nil : $0 } ?? "claude"
-let folder = ProcessInfo.processInfo.environment["AGENT_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? home
+/// The folder every conversation starts in: the config's `paths.projects`. Claude Code trusts the home folder for one
+/// session only, so a conversation never starts there. `AGENT_DIR` names another, for a check.
+let folder = ProcessInfo.processInfo.environment["AGENT_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? AgentConfig.current.projects
 /// Where Claude Code keeps its running sessions (`sessions/<pid>.json`), which name the conversation it is in:
 /// `/clear` moves it to another.
 let configDir = value("--config") ?? home + "/.claude"

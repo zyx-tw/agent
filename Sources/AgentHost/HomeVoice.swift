@@ -12,6 +12,7 @@ public enum HomeVoice {
             "- A daemon (agentd) keeps this conversation and its work tabs running. Each tab is its own Claude Code conversation.",
             "- Messages wrapped in <agent-internal> come from the daemon, a tab or a program on this host, not from \(config.owner).",
             "- A tab reports to you with `agent report`. The daemon tells you when a tab stops, waits too long, or hits a menu.",
+            "- Every conversation here starts in \(config.projects). Clone and open repositories there.",
             "- Your memory is in \(config.memory): one Markdown file per fact, indexed in MEMORY.md. Save what \(config.owner) teaches you there.",
             "- Ask \(config.owner) before anything you cannot undo, and before you send anything outside this host on their behalf.",
         ]
@@ -23,8 +24,10 @@ public enum HomeVoice {
 
     /// Writes the prompt to `home.md` in the state folder, when it changed. The next start of home reads it.
     public static func write(_ config: AgentConfig = .current) {
-        // The memory folder the prompt names, there before the first conversation looks for it.
+        // The memory folder the prompt names, and the work folder every conversation starts in, there before the
+        // first conversation looks for them.
         try? FileManager.default.createDirectory(atPath: config.memory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.createDirectory(atPath: config.projects, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
         let url = Headless.state.appendingPathComponent("home.md")
         try? FileManager.default.createDirectory(at: Headless.state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let data = Data(text(config).utf8)

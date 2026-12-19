@@ -523,11 +523,15 @@ public final class Headless: @unchecked Sendable {
         if Self.save(all, "picked.json") { picked = all } else { picked[id] = kept }
     }
 
-    /// Where the conversations of the home folder are kept.
+    /// Where the conversations of the work folder (`paths.projects`) are kept: every conversation starts there.
     static var folder: URL {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return account.appendingPathComponent("projects")
-            .appendingPathComponent(home.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-"))
+        account.appendingPathComponent("projects").appendingPathComponent(Self.projectName(AgentConfig.current.projects))
+    }
+
+    /// The name Claude Code gives the folder of a working directory's conversations: every character but a letter
+    /// or a digit becomes `-`.
+    static func projectName(_ path: String) -> String {
+        String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
     }
 
     /// A question Claude Code waits on before a tool.

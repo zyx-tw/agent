@@ -24,7 +24,7 @@ sudo apt install -y tmux gh python3
 git clone https://github.com/zyx-tw/agent && cd agent
 swift build -c release --static-swift-stdlib    # needs Swift 6.4
 scripts/install.sh
-claude                                          # once: finish setup, sign in, trust your home folder, /exit
+mkdir -p ~/src && cd ~/src && claude             # once: finish setup, sign in, trust ~/src, /exit
 gh auth login                                   # for tasks: an account that can read and close your task issues
 ```
 

@@ -34,7 +34,7 @@ The smallest valid file has `version`, `name` and `owner.name`: see [examples/mi
 | `tasks.perHour` | Most task tabs started in one hour (1 to 60) | `4` |
 | `paths.state` | Daemon state: tabs, tasks and logs | `~/.local/state/agent` |
 | `paths.memory` | The agent's memory, one Markdown file per fact | `~/.local/share/agent/memory` |
-| `paths.projects` | Where tabs clone and open repositories | `~/src` |
+| `paths.projects` | The folder every conversation starts in, and where tabs clone repositories. Trust it once with `claude` | `~/src` |
 | `paths.scratch` | One folder per task. The daemon deletes it 1 day after the task closes | `~/.cache/agent/scratch` |
 | `paths.socket` | The daemon's Unix socket | `$XDG_RUNTIME_DIR/agent.sock` |
 | `permissions.mode` | Claude Code's permission mode for every conversation: `default`, `acceptEdits`, `plan` or `bypassPermissions`. Every mode but `bypassPermissions` sends each permission request to you | `default` |
